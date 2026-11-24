@@ -28,7 +28,8 @@ module sync_unit
     parameter int FRACW = 24,      // rate accumulator width
     parameter int FILTW = 0,       // capture glitch filter length
     parameter int PWW   = 16,      // trigger pulse-width counter bits
-    parameter int NARM  = NCMP     // channels that take deadlines (rest: PULSE only)
+    parameter int NARM  = NCMP,    // channels that take deadlines (rest: PULSE only)
+    parameter bit LATE  = 1'b1     // build the sticky LATE flag (STAT bit 7)
 ) (
     input  wire  logic            clk,
     input  wire  logic            rst,
@@ -203,7 +204,7 @@ module sync_unit
     // -----------------------------------------------------------------
     // Compare / trigger
     // -----------------------------------------------------------------
-    sync_compare #(.NCMP(NCMP), .PWW(PWW), .NARM(NARM)) u_cmp (
+    sync_compare #(.NCMP(NCMP), .PWW(PWW), .NARM(NARM), .LATE(LATE)) u_cmp (
         .clk       (clk),
         .rst       (rst),
         .now       (now),

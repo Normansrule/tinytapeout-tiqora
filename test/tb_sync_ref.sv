@@ -23,6 +23,7 @@ module tb_sync_ref;
     parameter int FILTW = 0;
     parameter int PWW   = 16;
     parameter int NARM  = NCMP;
+    parameter int LATE  = 1;
 
     reg              clk = 1'b0, rst = 1'b1;
     reg  [NCH-1:0]   cap = '0;
@@ -40,7 +41,7 @@ module tb_sync_ref;
 
     sync_unit #(
         .NCH(NCH), .NCMP(NCMP), .DEPTH(DEPTH), .PTRW(PTRW),
-        .FRACW(FRACW), .FILTW(FILTW), .PWW(PWW), .NARM(NARM)
+        .FRACW(FRACW), .FILTW(FILTW), .PWW(PWW), .NARM(NARM), .LATE(LATE[0])
     ) dut (
         .clk(clk), .rst(rst),
         .cap_pin(cap), .trig_pin(trig), .evt_pending(evt_pending), .ovf_pin(ovf),
@@ -83,8 +84,8 @@ module tb_sync_ref;
         if (!$value$plusargs("SEED=%d", seed))     seed = 1;
         if (!$value$plusargs("CYCLES=%d", cycles)) cycles = 20000;
         fd = $fopen("sync_ref_trace.txt", "w");
-        $fdisplay(fd, "# NCH=%0d NCMP=%0d DEPTH=%0d PTRW=%0d FRACW=%0d FILTW=%0d PWW=%0d NARM=%0d SEED=%0d",
-                  NCH, NCMP, DEPTH, PTRW, FRACW, FILTW, PWW, NARM, seed);
+        $fdisplay(fd, "# NCH=%0d NCMP=%0d DEPTH=%0d PTRW=%0d FRACW=%0d FILTW=%0d PWW=%0d NARM=%0d LATE=%0d SEED=%0d",
+                  NCH, NCMP, DEPTH, PTRW, FRACW, FILTW, PWW, NARM, LATE, seed);
 
         for (n = 0; n < cycles; n = n + 1) begin
             @(negedge clk);

@@ -39,9 +39,10 @@ SR_PW, SR_ADJ, SR_RATE, SR_PULSE = 7, 8, 9, 0xA
 
 
 class SyncModel:
-    def __init__(self, nch, ncmp, depth, fracw, filtw, pww, narm=None):
+    def __init__(self, nch, ncmp, depth, fracw, filtw, pww, narm=None, late=True):
         self.nch, self.ncmp, self.depth = nch, ncmp, depth
         self.narm = ncmp if narm is None else narm   # channels that take deadlines
+        self.late_built = late                       # LATE flag built in
         self.fracw, self.filtw, self.pww = fracw, filtw, pww
         self.chmask = (1 << nch) - 1
         self.mem = [None] * depth          # queue storage is not reset
@@ -180,7 +181,7 @@ class SyncModel:
         for k in range(self.ncmp):
             diff = (self.now + 1 - self.deadline[k]) & M32
             reached = diff < 0x80000000
-            if self.armed[k] and reached and diff:
+            if self.late_built and self.armed[k] and reached and diff:
                 self.late = True
             fire = (self.armed[k] and reached) or (pulse and (pulse_mask >> k) & 1)
             if arm and arm_sel == k and k < self.narm:
@@ -247,7 +248,7 @@ def run(path, show=5):
     hdr = dict(kv.split("=") for kv in lines[0][1:].split())
     m = SyncModel(int(hdr["NCH"]), int(hdr["NCMP"]), int(hdr["DEPTH"]),
                   int(hdr["FRACW"]), int(hdr["FILTW"]), int(hdr["PWW"]),
-                  int(hdr.get("NARM", hdr["NCMP"])))
+                  int(hdr.get("NARM", hdr["NCMP"])), int(hdr.get("LATE", 1)) != 0)
     bad, lost = 0, [0, 0, 0]
     for n, line in enumerate(lines[1:]):
         if "x" in line.split("|")[0].lower():
@@ -275,7 +276,7 @@ def run(path, show=5):
 # filter, a narrow rate accumulator and pulse counter.
 SUITE = [
     ("Tiqora", {}),
-    ("Tiqora-Serial", {"NCMP": 3, "NARM": 2}),
+    ("Tiqora-Serial", {"NCMP": 3, "NARM": 2, "LATE": 0}),
     ("stress", {"NCH": 4, "NCMP": 4, "DEPTH": 4, "PTRW": 2, "FRACW": 8, "FILTW": 2, "PWW": 6}),
 ]
 

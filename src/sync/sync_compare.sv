@@ -24,7 +24,10 @@ module sync_compare #(
     // by PULSE alone) and carry no deadline register, subtractor or LATE
     // compare. Tiqora-Serial's third trigger has no CMP register, so it
     // builds with NARM = 2 and saves that logic.
-    parameter int NARM = NCMP
+    parameter int NARM = NCMP,
+    // 1 builds the sticky LATE flag; 0 leaves it out (late reads 0).
+    // Tiqora-Serial builds with 0: its tile did not route with it.
+    parameter bit LATE = 1'b1
 ) (
     input  wire  logic             clk,
     input  wire  logic             rst,
@@ -74,7 +77,7 @@ module sync_compare #(
             // On time means now == deadline - 1: the pin edge lands on the
             // programmed tick. An equality of the two registers keeps this
             // off the subtractor, on one of the slowest paths in the chip.
-            assign miss[i] = armed[i] && reached && (now != deadline_m1[i]);
+            assign miss[i] = LATE && armed[i] && reached && (now != deadline_m1[i]);
 
             always_ff @(posedge clk) begin
                 if (rst) begin
