@@ -233,6 +233,18 @@ clock gives 57,600 baud.
 
 ---
 
+## Blueprint: the whole design on one sheet
+
+[![Tiqora-Serial drawn as a blueprint: every block with its measured area and flip-flops, every bus with its width, the Tiny Tapeout pins around the top level, and the cell area packed to scale inside the die outline](docs/images/blueprint.svg)](docs/images/blueprint.svg)
+
+<sub>Drawn, never hand-edited, by `docs/tools/blueprint.py` from `docs/site/data/atlas.json`, which
+`docs/tools/atlas.py` builds from Yosys elaborating the submitted RTL. Areas are measured
+(Yosys 0.33, sky130_fd_sc_hd typical corner, per module before placement); view A is to scale, the
+schematics are not. `make -C test docs` checks that every block, net and number on the sheet matches the
+atlas, that no wire crosses a box, and that eight broken copies are caught (`blueprint.py --mutants`).
+[Open the interactive sheet](https://normansrule.github.io/tinytapeout-tiqora/blueprint.html): Tab or click a block for its ports, connections and tests;
+Enter on a block with a balloon jumps to its detail. `make -C test blueprint` also drives that page in a browser.</sub>
+
 ## Pin map
 
 **Every pin, where it really is.** All 43 pins sit on metal 4 along the tile's top edge, at the

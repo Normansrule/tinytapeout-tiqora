@@ -41,7 +41,7 @@ COMPILE_ARGS += -g2012
 TOPLEVEL = tb
 COCOTB_TEST_MODULES = test
 
-.PHONY: coverage formal formal-mutants equiv warnings sim lint synth area uart tour clean-sim explorer proto shared syncref syncdiff audit-mutants tpctl targets targets-bench targets-gl
+.PHONY: coverage formal formal-mutants equiv warnings sim lint synth area uart tour clean-sim explorer proto shared syncref syncdiff audit-mutants tpctl targets targets-bench targets-gl blueprint
 
 sim: uart proto tpctl tour shared syncref syncdiff docs
 	@echo ""
@@ -136,6 +136,16 @@ docs:
 	cd .. && python3 docs/tools/motion.py --check
 	cd .. && python3 docs/tools/routed_map.py --check
 	cd .. && python3 docs/tools/routed_map.py --mutants
+	cd .. && python3 docs/tools/blueprint.py --check
+	cd .. && python3 docs/tools/blueprint.py --mutants
+
+# The blueprint sheet (docs/images/blueprint.svg, docs/site/blueprint.html):
+# drawn from the atlas, checked against it, mutants, and the page in a real
+# browser (needs node and playwright; a missing one fails, it is not skipped).
+blueprint:
+	cd .. && python3 docs/tools/blueprint.py --check
+	cd .. && python3 docs/tools/blueprint.py --mutants
+	cd .. && node docs/tools/blueprint_page_test.js "$$PWD/docs/site/blueprint.html"
 
 # the explorer site: atlas against the RTL (needs Yosys), tours against a fresh
 # simulation, then the site itself
