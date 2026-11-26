@@ -34,7 +34,9 @@ module sync_tap #(
     parameter int PTRW  = 1,
     parameter int FRACW = 24,
     parameter int FILTW = 0,
-    parameter int PWW   = 16
+    parameter int PWW   = 16,
+    parameter int NARM  = NCMP,    // as sync_unit: channels that take deadlines
+    parameter bit LATE  = 1'b1     // as sync_unit: the sticky LATE flag is built
 ) (
     input wire            clk,
     input wire            rst,
@@ -74,8 +76,8 @@ module sync_tap #(
     initial begin
         if ($value$plusargs("SYNCTAP=%s", path)) begin
             fd = $fopen(path, "w");
-            $fdisplay(fd, "# NCH=%0d NCMP=%0d DEPTH=%0d PTRW=%0d FRACW=%0d FILTW=%0d PWW=%0d SEED=0",
-                      NCH, NCMP, DEPTH, PTRW, FRACW, FILTW, PWW);
+            $fdisplay(fd, "# NCH=%0d NCMP=%0d DEPTH=%0d PTRW=%0d FRACW=%0d FILTW=%0d PWW=%0d NARM=%0d LATE=%0d SEED=0",
+                      NCH, NCMP, DEPTH, PTRW, FRACW, FILTW, PWW, NARM, LATE);
         end
     end
 
