@@ -17,3 +17,7 @@ syn/stat.txt
 test/sync_ref_trace.txt
 test/tap_*.txt
 test/tap_*.log
+# tape-out targets (syn/targets/tapeout.py): build dirs, LibreLane runs, frame checkouts
+targets/.build/
+targets/.upstream/
+targets/*/runs/
