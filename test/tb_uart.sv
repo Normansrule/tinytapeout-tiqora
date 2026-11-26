@@ -40,6 +40,8 @@ module tb_uart;
     wire [1:0] ev_count;
 
     integer errors = 0, checks = 0;
+    integer clk_n = 0, c_a, c_b, dn, dt;
+    always @(posedge clk) clk_n <= clk_n + 1;
 
     task chk(input cond, input string name);
         begin
@@ -291,6 +293,35 @@ module tb_uart;
         host_read(SR_TIME, t_b);
         chk((t_b - t_a) > 32'd400,
             "TRATE over serial makes the timebase outrun the clock");
+
+        // Exact rates, both signs. A TIME read latches the timebase at the
+        // same clock of its own exchange every time, so the clocks between
+        // two reads returning are the clocks between the two samples. Each
+        // TRATE write clears the fraction, so the ticks are within one of
+        // the ideal count.
+        host_write(SR_RATE, 32'h0080_0000);        // +0.5: 1.5 ticks per clock
+        host_read(SR_TIME, t_a); c_a = clk_n;
+        repeat (1000) @(posedge clk);
+        host_read(SR_TIME, t_b); c_b = clk_n;
+        dn = c_b - c_a; dt = t_b - t_a;
+        chk(dt >= dn + dn/2 - 1 && dt <= dn + dn/2 + 1,
+            "TRATE +0.5 runs the timebase at 1.5 ticks per clock");
+        if (!(dt >= dn + dn/2 - 1 && dt <= dn + dn/2 + 1)) $display("        %0d ticks in %0d clocks", dt, dn);
+        host_write(SR_RATE, 32'h8080_0000);        // -0.5: 0.5 ticks per clock
+        host_read(SR_TIME, t_a); c_a = clk_n;
+        repeat (1000) @(posedge clk);
+        host_read(SR_TIME, t_b); c_b = clk_n;
+        dn = c_b - c_a; dt = t_b - t_a;
+        chk(dt >= dn - dn/2 - 1 && dt <= dn - dn/2 + 1,
+            "TRATE -0.5 slows the timebase to 0.5 ticks per clock (bit 31 = slower)");
+        if (!(dt >= dn - dn/2 - 1 && dt <= dn - dn/2 + 1)) $display("        %0d ticks in %0d clocks", dt, dn);
+        host_write(SR_RATE, 32'h0000_0000);        // back to one tick per clock
+        host_read(SR_TIME, t_a); c_a = clk_n;
+        repeat (1000) @(posedge clk);
+        host_read(SR_TIME, t_b); c_b = clk_n;
+        dn = c_b - c_a; dt = t_b - t_a;
+        chk(dt >= dn - 1 && dt <= dn + 1, "TRATE 0 restores one tick per clock");
+        if (!(dt >= dn - 1 && dt <= dn + 1)) $display("        %0d ticks in %0d clocks", dt, dn);
 
         $display("\n%0d checks, %0d failures", checks, errors);
         if (errors == 0) $display("SERIAL HOST PORT PASSED\n");

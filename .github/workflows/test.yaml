@@ -38,6 +38,12 @@ jobs:
         shell: bash
         run: make -C test sim lint warnings
 
+      # The same benches under Verilator with line and toggle coverage of
+      # src/; fails under the measured floors (test/Makefile, coverage).
+      - name: RTL coverage
+        shell: bash
+        run: make -C test coverage
+
       - name: Test Summary
         uses: test-summary/action@v2.4
         with:

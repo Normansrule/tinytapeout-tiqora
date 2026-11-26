@@ -415,12 +415,13 @@ at an internal flip-flop.
 
 | Check | Result |
 |---|---|
-| `tb_uart.sv`, driving only the serial pins | **30 / 30** |
-| `tb_proto.sv`, framing errors, glitches, all 253 unknown commands, partial frames, unmapped addresses, late bytes, queue loss, reconnection, bursts, STAT bit 7 (no LATE flag here), late deadlines, reply coherence | **37 / 37** |
+| `tb_uart.sv`, driving only the serial pins, including clock-rate trims of +0.5, -0.5 and 0 ticks per clock measured exactly | **36 / 36** |
+| `tb_proto.sv`, framing errors, glitches, all 253 unknown commands, partial frames, unmapped addresses, late bytes, queue loss, reconnection, bursts, STAT bit 7 (no LATE flag here), late deadlines, reply coherence, two edges in one clock | **41 / 41** |
 | `sync_model.py`, the timing unit against a Python reference model, every output on every clock, three builds, and no pin event lost without overflow | **4 / 4** |
 | `make syncdiff`, the same model on the timing unit inside the chip as the UART host port drives it in `tb_uart` and `tb_proto` (`test/sync_tap.sv`), every output on every clock; Tiqora runs it on its CPU front end | **2 / 2** |
 | `test.py` cocotb, through the Tiny Tapeout pin interface | **5 / 5** |
-| `tpctl.py selftest`, host protocol with no hardware | **18 / 18** |
+| `tpctl.py selftest`, host protocol with no hardware | **19 / 19** |
+| `make coverage`, the same benches rebuilt with Verilator 5.020: each must pass there too, and line and toggle coverage of `src/` must stay at the measured floor. The 7 unrun lines are the tied-off Xpulse port, the LATE compare this tile leaves out, and FSM `default` arms no reset state reaches | **94.8% line, 68.0% toggle** |
 | `make formal`, the timing unit proven for every input sequence (bounded 8 clocks, then 4-induction): exact counting, fire on the armed tick, pulse width, an event queue that keeps every event in order or flags overflow, a pin edge captured a constant 3 clocks later; `make formal-mutants` breaks it 16 ways | **6 / 6 proven, 16 / 16 mutants caught** |
 | Verilator `-Wall` | **clean** (two documented waivers) |
 | Yosys elaboration | **passes, no latches** |

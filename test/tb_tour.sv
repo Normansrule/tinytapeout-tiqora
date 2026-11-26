@@ -144,7 +144,11 @@ module tb_tour;
             "TRIG0 (uo_out[0]) rises on exactly the deadline tick");
         chk(trig_width == 8, "TRIG0 pulse is 8 ticks wide at the pin");
 
-        @(posedge clk); ui_in[0] = 1'b1; edge_cycle = cycle;
+        // 1 ns after the edge, so every simulator samples the pin on the next
+        // one; and a whole-vector write: Verilator 5.020 drops a one-bit write
+        // here and never sends it on to the capture pin (coverage.py found
+        // both). The Icarus trace is byte-identical to the old bench.
+        @(posedge clk); #1 ui_in = ui_in | 8'h01; edge_cycle = cycle;
         repeat (6) @(posedge clk);
         chk(uo_out[3] === 1'b1 && evtp == 1 && uio_out[7:6] == 2'd1 && uio_out[4:2] == 3'd0 && uio_out[5] === 1'b1,
             "edge on CAP0: EVT high, one EVTP pulse, EVQ = 1, EVCH = 0, EVED = 1");

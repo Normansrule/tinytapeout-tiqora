@@ -19,7 +19,13 @@ times them at every corner and applies the signoff gates to a finished run.
                                        OpenSTA on that netlist, every corner
   tapeout.py signoff TARGET METRICS.json [--stage core|wrapper]
                                        the gates, on a LibreLane run
-  tapeout.py harden TARGET             run LibreLane (--dockerized) + gates
+  tapeout.py harden TARGET             run LibreLane (--dockerized) + gates,
+                                       then gate-level lockstep on its netlist
+  tapeout.py glsim  TARGET --pdk-root DIR [--netlist NL] [--mutants]
+                                       gate-level lockstep: the target's
+                                       netlist (synth or LibreLane final/nl)
+                                       on the PDK's cell models against the
+                                       Tiny Tapeout RTL, every clock
   tapeout.py refresh-frames            re-extract frame port lists upstream
   tapeout.py report                    rewrite targets/STATUS.md
 
@@ -37,6 +43,8 @@ The rules `check` enforces (each one has a mutant in `mutants`):
   T7  a generated wrapper's ports equal the pinned upstream frame's ports
   T8  synthesised cell area fits the die at the target's utilisation cap,
       when a synthesis result exists
+  T9  a target's inherit_tt keys exist in src/config.json, are LibreLane
+      names, and are not also set by the target (one source per setting)
 """
 from __future__ import annotations
 
@@ -469,8 +477,23 @@ def ll_common(world: dict, t: dict, design: str, die: list, files: list[str]) ->
         "RUN_LVS": 1,
     }
     cfg.update(pdk.get("librelane", {}))   # PDK settings LibreLane lacks
+    cfg.update(inherited_tt(world, t))
     cfg.update(t.get("librelane", {}))
     return cfg
+
+
+def inherited_tt(world: dict, t: dict) -> dict:
+    """The Tiny Tapeout settings a target takes over (its inherit_tt list),
+    copied from src/config.json so each one has a single source. A dir::
+    path there is relative to src/; the target's config lives two levels
+    below the root, so the path is rewritten to reach the same file."""
+    out = {}
+    for k in t.get("inherit_tt", []):
+        v = world["tt_config"].get(k)
+        if isinstance(v, str) and v.startswith("dir::"):
+            v = "dir::../../src/" + v[len("dir::"):]
+        out[k] = v
+    return out
 
 
 def gen_configs(world: dict, t: dict) -> dict[str, str]:
@@ -825,6 +848,16 @@ def check(world: dict, verbose=False) -> list[str]:
         cap = t["floorplan"]["max_util_pct"]
         if util > cap:
             e("T8", f"{name}: cells {r['area_um2']:,.0f} um2 = {util:.1f}% of the {w:g} x {h:g} die, over the {cap}% cap")
+
+    # T9
+    for name, t in world["targets"].items():
+        for k in t.get("inherit_tt", []):
+            if k not in world["tt_config"]:
+                e("T9", f"{name}: inherit_tt {k} is not set in src/config.json")
+            elif k not in ll:
+                e("T9", f"{name}: inherit_tt {k} is not a LibreLane {LIBRELANE_VERSION} variable")
+            if k in t.get("librelane", {}):
+                e("T9", f"{name}: {k} is both inherited and set in [librelane]")
     return errs
 
 
@@ -986,6 +1019,13 @@ def mutants(world: dict) -> int:
     mut("T5 stale LibreLane config", "T5", edit_target(m0, lambda t: t["design"].__setitem__("clock_period_ns", 13.0)))
     mut("T6 unknown LibreLane variable", "T6", edit_target(m0, lambda t: t.setdefault("librelane", {}).__setitem__("NOT_A_VARIABLE", 1)))
     mut("T6 deprecated LibreLane variable", "T6", edit_target(m0, lambda t: t.setdefault("librelane", {}).__setitem__("FP_PDN_MULTILAYER", 0)))
+    inh = [t for t in macros + carriers if t.get("inherit_tt")]
+    if inh:
+        i0 = inh[0]["_stem"]
+        k0 = inh[0]["inherit_tt"][0]
+        mut("T9 inherited key missing from src/config.json", "T9", lambda w: w["tt_config"].pop(k0))
+        mut("T9 inherited key also set locally", "T9", edit_target(i0, lambda t: t.setdefault("librelane", {}).__setitem__(k0, 1)))
+        mut("T9 inherited key not a LibreLane name", "T9", edit_target(i0, lambda t: t["inherit_tt"].append("TP_NOT_A_VARIABLE")))
     mut("T8 cells overflow the die", "T8", lambda w: w["results"].__setitem__(m0, {"synth": {"area_um2": 10.0 * w["targets"][m0]["floorplan"]["die_um"][0] * w["targets"][m0]["floorplan"]["die_um"][1]}}))
 
     killed = 0
@@ -1101,7 +1141,8 @@ def check_for_mutant(w: dict, rule: str) -> list[str]:
 
 def liberty(pdk_root: Path, pdk_name: str, pdk: dict, pvt: str) -> Path:
     scl = pdk["scl"]
-    return pdk_root / pdk_name / "libs.ref" / scl / "lib" / f"{scl}__{pvt}.lib"
+    name = pdk.get("lib_file", "{scl}__{pvt}.lib").format(scl=scl, pvt=pvt)
+    return pdk_root / pdk_name / "libs.ref" / scl / "lib" / name
 
 
 def synth_top(world: dict, t: dict) -> tuple[str, list[str]]:
@@ -1128,12 +1169,16 @@ def run_synth(world: dict, t: dict, pdk_root: Path, label: str) -> dict:
     # Cells the target's LibreLane run may not use are marked dont_use, so
     # the area is the one place and route starts from.
     lib_used = lib
-    excl = t.get("librelane", {}).get("SYNTH_EXCLUDED_CELL_FILE")
+    excl = merged_librelane(world, t).get("SYNTH_EXCLUDED_CELL_FILE")
     if excl:
         excl_path = (ROOT / "targets" / t["_stem"] / excl.replace("dir::", "")).resolve()
         lib_used = bd / "lib_dont_use.lib"
         mark_dont_use(lib, excl_path, lib_used)
-    reads = "\n".join(f"read_verilog -sv {f}" for f in files)
+    # The defines LibreLane will synthesise with (e.g. TP_SKY130_DRIVE turns
+    # tp_drive into real sky130 buffers), and the liberty cells read as
+    # black boxes so a hand-instantiated cell is kept, not lost.
+    defs = "".join(f" -D{d}" for d in target_defines(world, t))
+    reads = f"read_liberty -lib {rel(lib_used)}\n" + "\n".join(f"read_verilog{defs} -sv {f}" for f in files)
     ys = f"""{reads}
 hierarchy -check -top {top}
 synth -top {top} -flatten
@@ -1161,7 +1206,7 @@ write_verilog -noattr -noexpr -nohex -nodec {rel(bd / 'netlist.v')}
     area = float(re.search(r"Chip area for (?:top )?module.*?:\s*([\d.]+)", stat).group(1))
     cells = int(re.search(r"Number of cells:\s*(\d+)", stat).group(1))
     flops = sum(int(n) for c, n in re.findall(r"^\s+(\S*(?:df|dl)\S*)\s+(\d+)\s*$", stat, re.M)
-                if re.search(r"__(s?df|dfx|dfr|dfs|dfb|dfrtp|dfstp|dfxtp|dfrbp|sdf)", c) or "dff" in c.lower())
+                if re.search(r"(?:__|^sg13g2_)(s?df|dfx|dfr|dfs|dfb|dfrtp|dfstp|dfxtp|dfrbp|sdf)", c) or "dff" in c.lower())
     ver = subprocess.run([yosys, "-V"], capture_output=True, text=True).stdout.strip().split(" (")[0]
     w, h = t["floorplan"]["die_um"]
     return {
@@ -1170,6 +1215,151 @@ write_verilog -noattr -noexpr -nohex -nodec {rel(bd / 'netlist.v')}
         "top": top, "area_um2": round(area, 1), "cells": cells, "flops": flops,
         "util_pct": round(100.0 * area / (w * h), 2),
     }
+
+
+def merged_librelane(world: dict, t: dict) -> dict:
+    """The LibreLane settings a target's core config gets beyond the basics:
+    the PDK's, then the inherited Tiny Tapeout ones, then its own."""
+    cfg = {}
+    cfg.update(world["pdks"][t["pdk"]].get("librelane", {}))
+    cfg.update(inherited_tt(world, t))
+    cfg.update(t.get("librelane", {}))
+    return cfg
+
+
+def target_defines(world: dict, t: dict) -> list[str]:
+    return list(merged_librelane(world, t).get("VERILOG_DEFINES", []))
+
+
+# --------------------------------------------------------------------------
+# gate-level simulation
+# --------------------------------------------------------------------------
+
+def gl_netlist_default(t: dict) -> Path:
+    return build_dir(t) / "netlist.v"
+
+
+def gl_replaced_rtl(t: dict) -> str:
+    """The RTL file a netlist stands in for: the macro top, or a carrier's core."""
+    if t["kind"] == "carrier":
+        return core_rtl_path(t)
+    return t["design"]["files"][-1]
+
+
+def gl_bench_defines(world: dict, t: dict) -> list[str]:
+    """Which copies of the chip the lockstep bench builds: the Tiny Tapeout
+    RTL always, plus the one this netlist belongs to."""
+    if t["kind"] == "macro":
+        return ["TB_NO_CAR", "TB_NO_OPF"]
+    frame = t["carrier"]["frame"]
+    return ["TB_NO_OPF"] if frame.startswith("caravel") else ["TB_NO_CAR"]
+
+
+def pdk_dir(pdk_root: Path, name: str) -> Path:
+    """<pdk_root>/<name>, or the one copy Ciel keeps under
+    <pdk_root>/ciel/<family>/versions/<hash>/<name> when nothing is enabled."""
+    if (pdk_root / name).exists():
+        return pdk_root / name
+    found = sorted(pdk_root.glob(f"ciel/*/versions/*/{name}"))
+    if len(found) == 1:
+        return found[0]
+    if found:
+        print(f"{name}: {len(found)} Ciel versions under {pdk_root}; enable one: " + ", ".join(map(str, found)))
+    return pdk_root / name
+
+
+def run_glsim(world: dict, t: dict, pdk_root: Path, netlist: Path, mutate: str = "") -> int:
+    """Gate-level lockstep: make -C test targets-gl with this netlist on the
+    PDK's own cell models. Returns the bench's exit status."""
+    pdk = world["pdks"][t["pdk"]]
+    models = [pdk_dir(pdk_root, t["pdk"]) / m for m in pdk.get("gl_models", [])]
+    if not models:
+        print(f"{t['pdk']}: no gl_models in pdks.toml")
+        return 2
+    for m in models:
+        if not m.exists():
+            print(f"missing cell model {m}")
+            return 2
+    if not netlist.exists():
+        print(f"missing netlist {netlist}")
+        return 2
+    if pdk.get("gl_drive_delayed"):
+        models = [gl_drive_delayed(m, build_dir(t)) for m in models]
+    nl = netlist
+    if mutate:
+        nl = build_dir(t) / f"netlist_mut_{mutate}.v"
+        nl.write_text(gl_mutate(netlist.read_text(), mutate, t))
+    defs = [f"-D{d}" for d in pdk.get("gl_defines", []) + gl_bench_defines(world, t)]
+    cmd = ["make", "-s", "--no-print-directory", "-C", "test", "targets-gl",
+           f"GL_NL={nl.resolve()}",
+           "GL_MODELS=" + " ".join(str(m.resolve()) for m in models),
+           "GL_DEFS=" + " ".join(defs),
+           f"GL_EXCLUDE=../{gl_replaced_rtl(t)}"]
+    print("$ " + " ".join(cmd), flush=True)
+    return subprocess.run(cmd, cwd=ROOT).returncode
+
+
+def gl_drive_delayed(model: Path, bd: Path) -> Path:
+    """A copy of a cell model in which every timing-check 'delayed_X' wire is
+    driven by X. Some vendor models (IHP SG13G2 at the pinned commit) feed
+    their flip-flops only from the delayed copies that $setuphold creates;
+    Icarus Verilog does not create them ("Timing checks are not supported
+    and delayed signal ... will not be driven"), so every flop stays X. With
+    zero-delay timing checks the delayed copy is the signal itself."""
+    out = bd / ("drive_delayed_" + model.name)
+    res, cur = [], []
+    for line in model.read_text().splitlines(keepends=True):
+        m = re.match(r"\s*wire\s+(delayed_\w+(?:\s*,\s*delayed_\w+)*)\s*;", line)
+        if m:
+            cur += [w.strip() for w in m.group(1).split(",")]
+        if re.match(r"\s*endmodule\b", line) and cur:
+            res += [f"\tassign {w} = {w[len('delayed_'):]};\n" for w in cur]
+            cur = []
+        res.append(line)
+    out.write_text("".join(res))
+    return out
+
+
+def gl_mutate(text: str, how: str, t: dict) -> str:
+    """Break a netlist on purpose; the gate-level bench must then fail.
+    inv-to-buf  every inverter cell becomes the PDK's buffer of the same
+                drive (the cells keep their pin names: A in, Y or X out)
+    port-stuck  the first output bit of the top is tied to 0"""
+    if how == "inv-to-buf":
+        n = 0
+        # sky130 inv_N (A,Y) -> buf_N (A,X); gf180 invz is tri-state, skip it;
+        # gf180 inv_N (I,ZN) -> buf_N (I,Z); IHP sg13g2_inv_N (A,Y) -> buf_N (A,X)
+        rules = [(r"sky130_fd_sc_hd__inv_(\d+)(\s+\S+\s*\()", r"sky130_fd_sc_hd__buf_\1\2", ".Y(", ".X("),
+                 (r"gf180mcu_fd_sc_mcu7t5v0__inv_(\d+)(\s+\S+\s*\()", r"gf180mcu_fd_sc_mcu7t5v0__buf_\1\2", ".ZN(", ".Z("),
+                 (r"sg13g2_inv_(\d+)(\s+\S+\s*\()", r"sg13g2_buf_\1\2", ".Y(", ".X(")]
+        out = []
+        for inst in re.split(r"(?<=;)", text):
+            for rx, rp, po, pn in rules:
+                if re.search(rx, inst):
+                    inst = re.sub(rx, rp, inst).replace(po, pn)
+                    n += 1
+                    break
+            out.append(inst)
+        if n == 0:
+            raise SystemExit("inv-to-buf: no inverter in the netlist")
+        return "".join(out)
+    if how == "port-stuck":
+        # the widest output port of the top (the pin bus) is cut from every
+        # driver and tied low
+        outs = [(int(m.group(1)) - int(m.group(2)) + 1 if m.group(1) else 1, m.group(3))
+                for m in re.finditer(r"^\s*output\s+(?:wire\s+)?(?:\[(\d+):(\d+)\]\s+)?([A-Za-z_]\w*)\s*[;,]", text, re.M)]
+        if not outs:
+            raise SystemExit("port-stuck: no output port")
+        width, port = max(outs)
+        rx = re.escape(port) + r"(?:\s*\[\d+\])?(?![\w\[])"
+        cut = re.sub(r"\.(\w+)\(\s*" + rx + r"\s*\)", r".\1()", text)
+        cut = re.sub(r"^\s*assign\s+" + rx + r"\s*=.*?;\s*$", "", cut, flags=re.M | re.S)
+        cut = re.sub(r"(\n\s*endmodule)", f"\n  assign {port} = {width}'d0;\\1", cut, count=1)
+        return cut
+    raise SystemExit(f"unknown netlist mutant {how}")
+
+
+GL_MUTANTS = ("inv-to-buf", "port-stuck")
 
 
 def mark_dont_use(lib: Path, excl: Path, out: Path):
@@ -1434,6 +1624,17 @@ def harden(world: dict, t: dict, extra: list[str]) -> int:
         print_failed_reports(ROOT / "targets" / t["_stem"] / "runs" / stage, metrics)
         verdicts[stage] = "PASS" if ok else "FAIL"
         ok_all &= ok and r.returncode == 0
+        # G7: the routed netlist (final/nl, fill and tap cells included)
+        # runs the lockstep bench on the PDK's cell models. The wrapper stage
+        # adds only wiring, so the core's netlist carries the logic.
+        if stage == "core":
+            nl = ROOT / "targets" / t["_stem"] / "runs" / stage / "final" / "nl"
+            top, _ = synth_top(world, t)
+            pdk_root = Path(os.environ.get("PDK_ROOT", Path.home() / ".ciel"))
+            g = run_glsim(world, t, pdk_root, nl / f"{top}.nl.v") if (nl / f"{top}.nl.v").exists() else 2
+            print(f"G7    gate-level lockstep on final/nl/{top}.nl.v ({t['pdk']} cell models): {'PASS' if g == 0 else 'FAIL'}")
+            verdicts[stage] += f", G7 {'PASS' if g == 0 else 'FAIL'}"
+            ok_all &= g == 0
     print("verdict: " + ", ".join(f"{k} {v}" for k, v in verdicts.items()))
     return 0 if ok_all else 1
 
@@ -1458,6 +1659,12 @@ def main(argv=None) -> int:
         p.add_argument("--pdk-root", default=os.environ.get("PDK_ROOT"))
         p.add_argument("--pdk-label", default="")
         p.add_argument("--no-save", action="store_true")
+    p = sub.add_parser("glsim")
+    p.add_argument("target")
+    p.add_argument("--pdk-root", default=os.environ.get("PDK_ROOT"))
+    p.add_argument("--netlist", default="")
+    p.add_argument("--mutants", action="store_true",
+                   help="also break the netlist each way in GL_MUTANTS; each must fail")
     p = sub.add_parser("signoff")
     p.add_argument("target")
     p.add_argument("metrics")
@@ -1477,7 +1684,7 @@ def main(argv=None) -> int:
         for x in errs:
             print("FAIL  " + x)
         n = len(world["targets"])
-        print(f"tapeout check: {n} targets, rules T1-T8, {len(errs)} problems")
+        print(f"tapeout check: {n} targets, rules T1-T9, {len(errs)} problems")
         return 1 if errs else 0
     if a.cmd in ("generate", "report"):
         for rel, text in generated_files(world).items():
@@ -1518,6 +1725,25 @@ def main(argv=None) -> int:
             RESULTS.mkdir(exist_ok=True)
             res_p.write_text(json.dumps(res, indent=1) + "\n")
         return 0
+    if a.cmd == "glsim":
+        if t["kind"] == "tinytapeout":
+            print("the Tiny Tapeout target runs gate level in gds.yaml (gl_test)")
+            return 2
+        if not a.pdk_root:
+            print("pass --pdk-root (the directory holding the PDK)")
+            return 2
+        nl = Path(a.netlist) if a.netlist else gl_netlist_default(t)
+        rc = run_glsim(world, t, Path(a.pdk_root), nl)
+        print(f"glsim {t['_stem']} on {nl.name}: {'PASS' if rc == 0 else 'FAIL'}")
+        if rc or not a.mutants:
+            return rc
+        caught = 0
+        for m in GL_MUTANTS:
+            r = run_glsim(world, t, Path(a.pdk_root), nl, mutate=m)
+            caught += r != 0
+            print(f"  netlist mutant {m}: {'caught' if r else 'SURVIVED'}")
+        print(f"glsim mutants: {caught}/{len(GL_MUTANTS)} caught")
+        return 0 if caught == len(GL_MUTANTS) else 1
     if a.cmd == "signoff":
         metrics = json.loads(Path(a.metrics).read_text())
         return 0 if print_gates(gates(world, t, metrics, a.stage)) else 1

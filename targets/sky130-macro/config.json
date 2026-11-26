@@ -8,6 +8,7 @@
         "dir::../../src/sync/sync_event_fifo.sv",
         "dir::../../src/sync/sync_compare.sv",
         "dir::../../src/sync/sync_unit.sv",
+        "dir::../../src/tp_drive.sv",
         "dir::../../src/uart/tp_uart_rx.sv",
         "dir::../../src/uart/tp_uart_tx.sv",
         "dir::../../src/uart/tp_host_uart.sv",
@@ -35,7 +36,42 @@
     "RUN_MAGIC_DRC": 1,
     "RUN_KLAYOUT_DRC": 1,
     "RUN_LVS": 1,
+    "VERILOG_DEFINES": [
+        "TP_SKY130_DRIVE"
+    ],
+    "LAYERS_RC": {
+        "*": {
+            "li1": {
+                "res": 0.07176471,
+                "cap": 0.0001578271
+            },
+            "met1": {
+                "res": 0.0008928571,
+                "cap": 0.0001525374
+            },
+            "met2": {
+                "res": 0.0008928571,
+                "cap": 0.0001402019
+            },
+            "met3": {
+                "res": 0.0001566667,
+                "cap": 0.0001542418
+            },
+            "met4": {
+                "res": 0.0001566667,
+                "cap": 0.0001365779
+            },
+            "met5": {
+                "res": 1.78125e-05,
+                "cap": 0.000158067
+            }
+        }
+    },
+    "GRT_DESIGN_REPAIR_MAX_SLEW_PCT": 30,
+    "GRT_DESIGN_REPAIR_MAX_CAP_PCT": 30,
     "SYNTH_EXCLUDED_CELL_FILE": "dir::../../src/synth_exclude.cells",
+    "PNR_EXCLUDED_CELL_FILE": "dir::../../src/pnr_exclude.cells",
+    "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.05,
     "CTS_SINK_CLUSTERING_SIZE": 10,
     "RT_MAX_LAYER": "met4",
     "PDN_MULTILAYER": 0

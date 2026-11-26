@@ -8,6 +8,7 @@
         "dir::../../src/sync/sync_event_fifo.sv",
         "dir::../../src/sync/sync_compare.sv",
         "dir::../../src/sync/sync_unit.sv",
+        "dir::../../src/tp_drive.sv",
         "dir::../../src/uart/tp_uart_rx.sv",
         "dir::../../src/uart/tp_uart_tx.sv",
         "dir::../../src/uart/tp_host_uart.sv",

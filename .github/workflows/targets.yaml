@@ -3,8 +3,10 @@ name: targets
 # Tape-out targets beyond Tiny Tapeout (targets/*.toml, syn/targets/tapeout.py).
 #   check   the framework rules, lint, the lockstep bench and every mutant
 #   harden  LibreLane 3.0.14 per target, then the signoff gates on its
-#           metrics; the job fails when a gate fails, and the log ends with
-#           the whole final/metrics.json and the gate table
+#           metrics and G7, the lockstep bench on the routed netlist with the
+#           PDK's cell models (Icarus, PDK from LibreLane's ~/.ciel); the job
+#           fails when a gate fails, and the log ends with the whole
+#           final/metrics.json and the gate table
 # The Tiny Tapeout target keeps hardening in gds.yaml.
 
 on:
@@ -38,14 +40,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [sky130-macro, gf180-macro, caravel-sky130, openframe-sky130]
+        target: [sky130-macro, gf180-macro, ihp-macro, caravel-sky130, openframe-sky130]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - name: Install LibreLane
-        run: pip install librelane==3.0.14
+      - name: Install LibreLane and Icarus (G7 gate-level lockstep)
+        run: |
+          pip install librelane==3.0.14
+          sudo apt-get update && sudo apt-get install -y iverilog
       - name: Harden and apply the signoff gates
         run: python3 syn/targets/tapeout.py harden ${{ matrix.target }}
       - name: Upload the run

@@ -19,6 +19,7 @@ the tool version that produced it.
 | `caravel-sky130` | the Efabless Caravel user project area (the chipIgnite harness) | `user_project_wrapper` around `tiqora_serial_caravel_core` | `targets.yaml`, two LibreLane stages |
 | `openframe-sky130` | the Efabless Openframe padframe: Tiqora-Serial is the whole chip, 44 GPIO, no management core | `openframe_project_wrapper` around `tiqora_serial_openframe_core` | `targets.yaml`, two LibreLane stages |
 | `gf180-macro` | the same macro on GlobalFoundries gf180mcuD, 5 V cells | `tiqora_serial_macro` | `targets.yaml`, LibreLane |
+| `ihp-macro` | the same macro on IHP SG13G2 (130 nm, 1.2 V cells), for IHP's open shuttles | `tiqora_serial_macro` | `targets.yaml`, LibreLane |
 
 Every target builds the same core: the Tiny Tapeout source list in
 `info.yaml` minus the Tiny Tapeout top (rule T2). What a target adds is a
@@ -46,7 +47,7 @@ syn/targets/                         the shared tool and PDK / frame facts
 
 ```bash
 python3 syn/targets/tapeout.py list          # the targets
-python3 syn/targets/tapeout.py check         # rules T1-T8 below
+python3 syn/targets/tapeout.py check         # rules T1-T9 below
 python3 syn/targets/tapeout.py generate      # after editing a targets/*.toml
 make -C test targets                         # check + lint + lockstep bench + all mutants
 
@@ -58,9 +59,13 @@ python3 syn/targets/tapeout.py sta   sky130-macro --pdk-root ~/pdk   # needs Ope
 pip install librelane==3.0.14
 python3 syn/targets/tapeout.py harden sky130-macro
 python3 syn/targets/tapeout.py signoff sky130-macro targets/sky130-macro/runs/core/final/metrics.json
+
+# gate-level lockstep (G7) on any netlist, with the PDK's own cell models:
+python3 syn/targets/tapeout.py glsim sky130-macro --pdk-root ~/pdk --netlist <netlist.v> --mutants
 ```
 
-`--pdk-root` is the directory that holds `sky130A/` (and `gf180mcuD/`).
+`--pdk-root` is the directory that holds `sky130A/`, `gf180mcuD/` or
+`ihp-sg13g2/` (a Ciel store such as `~/.ciel` works too).
 
 ## What is checked, and how each check is itself tested
 
@@ -82,6 +87,11 @@ python3 syn/targets/tapeout.py signoff sky130-macro targets/sky130-macro/runs/co
   refresh-frames` from efabless/caravel_user_project f534826 and
   efabless/caravel_openframe_project c3946a4).
 - **T8** synthesised cell area fits the die under the target's cap.
+- **T9** every key a sky130 target inherits from the Tiny Tapeout config
+  (`inherit_tt`) exists in `src/config.json`, is a LibreLane variable and is
+  not also set in the target's own `[librelane]` table. The tile's slew,
+  RC and repair settings are measured fixes; inheriting them by name keeps
+  every sky130 target on the same numbers.
 
 `make -C test targets` also runs `test/tb_targets.sv`: the plain macro, the
 generated Caravel top and the generated Openframe top run in lockstep with
@@ -92,7 +102,7 @@ enable is compared on every clock from reset on. It also checks pad rules:
 input pads never drive, an Openframe pad that drives is in a driving mode.
 
 Each check has mutants (`tapeout.py mutants`, `tapeout.py rtl-mutants`):
-22 broken target descriptions, 440 broken or missing signoff metrics and 8
+25 broken target descriptions, 490 broken or missing signoff metrics and 8
 broken RTL lines or pin maps, each of which must make the check fail.
 
 ## Signoff gates
@@ -108,6 +118,14 @@ fails its gate: an unreported number is not a passing one.
 | G4 | max slew, capacitance and fanout violations within the target's allowance at every corner |
 | G5 | no unmapped cells, synthesis check errors or power-grid violations |
 | G6 | placed utilisation under the target's cap |
+| G7 | the routed netlist (`final/nl`) runs `tb_targets.sv` in lockstep with the RTL Tiny Tapeout top, on the PDK's own cell models (Icarus Verilog) |
+
+G7 has its own mutants: `glsim --mutants` turns every inverter in the
+netlist into a buffer, then ties the widest output port to 0; the bench
+must fail both. Two simulator facts it handles: sky130 and gf180 models
+need `FUNCTIONAL` and a unit delay, and the IHP models feed their flops only
+from `$setuphold` delayed copies that Icarus never drives, so a copy of the
+model drives each `delayed_X` from `X` (`gl_drive_delayed` in `pdks.toml`).
 
 The `harden` job in `.github/workflows/targets.yaml` runs LibreLane for each
 target and then these gates; the job fails when a gate fails, and its log ends
@@ -143,6 +161,16 @@ with the whole metrics file and the gate table.
   as power or ground and nothing else changed (`template_power_pins` in
   `syn/targets/frames.toml`), as the Caravel template already marks them.
 - **gf180** changes nothing in the RTL: the core has no technology cells.
+- **IHP SG13G2** changes nothing in the RTL either. Its cell rows are
+  3.78 um tall against sky130's 2.72, so the same logic is about twice the
+  area; the die is sized from measured synthesis area. The clock root
+  buffer is spaced into a real tree (`CTS_DISTANCE_BETWEEN_BUFFERS`),
+  because the library's fanout limit is 8.
+- **Not targets:** LibreLane pins three PDK families (`pdk_hashes.yaml`:
+  sky130, gf180mcu, ihp-sg13g2), and each has a target here. IHP's
+  SG13CMOS5L is in Ciel 3.2.0 but has no LibreLane configuration; the open
+  55 nm ICsprout kit is in neither; the predictive kits (FreePDK45, ASAP7)
+  cannot be manufactured.
 
 ## Adding a target
 

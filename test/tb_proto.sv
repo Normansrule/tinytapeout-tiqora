@@ -468,6 +468,27 @@ module tb_proto;
         do_read(8'h01, v, ok);
         chk(ok && v === 32'd0, "and each read popped exactly one event");
 
+        // -------------------------------------------------------------
+        $display("\n[simultaneous edges]");
+        // Two channels in the same clock: the lower one is queued at once,
+        // the other waits one clock in the backlog and keeps the shared
+        // timestamp, so neither is lost and both read back equal times.
+        @(negedge clk) cap[2:1] = 2'b00;            // CFG is CAP3-only: not captured
+        repeat (20) @(negedge clk);
+        do_write(8'h03, 32'h0000_0006, ok);        // CFG: CAP1, CAP2 rising
+        @(negedge clk) cap[2:1] = 2'b11;            // both rise in one clock
+        repeat (20) @(negedge clk);
+        chk(ok && ev_count == 2'd2, "two edges in one clock: both queued");
+        do_read(8'h01, v, ok);
+        do_read(8'h01, d, ok2);
+        chk(ok && ok2 && v[31:27] == 5'b0_001_1 && d[31:27] == 5'b0_010_1,
+            "they read back lowest channel first: CAP1 then CAP2, rising");
+        chk(ok && ok2 && d[26:0] == v[26:0],
+            "and both carry the timestamp of the clock they rose in");
+        if (d[26:0] != v[26:0]) $display("        CAP1 at %0d, CAP2 at %0d", v[26:0], d[26:0]);
+        do_read(8'h01, v, ok);
+        chk(ok && v === 32'd0, "then the queue is empty: each edge went in once");
+
         $display("\n%0d checks, %0d failures", checks, errors);
         if (errors == 0) $display("SERIAL PROTOCOL PASSED\n");
         else             $display("SERIAL PROTOCOL FAILED\n");

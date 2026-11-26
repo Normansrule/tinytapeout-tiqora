@@ -65,6 +65,7 @@ module tb_targets;
     wire [7:0] m_uo  = {m_pulse, m_hb, m_ovf, m_tx, m_pend, m_trig};
     wire [7:0] m_uio = {m_cnt, m_edge, m_chan, m_act, 1'b0};
 
+`ifndef TB_NO_CAR
     // car: Caravel, pads from targets/caravel-sky130.toml
     wire [37:0] c_io_out, c_io_oeb;
     wire [37:0] c_io_in = {6'b0, 7'b0, rx, 8'h00, cap, 8'h00};
@@ -77,6 +78,8 @@ module tb_targets;
     wire [7:0] c_uo  = c_io_out[23:16];
     wire [7:0] c_uio = {c_io_out[31:25], 1'b0};
 
+`endif
+`ifndef TB_NO_OPF
     // opf: Openframe, pads from targets/openframe-sky130.toml
     wire [43:0] o_out, o_oeb, o_ind, o_dm2, o_dm1, o_dm0;
     reg  [43:0] o_in;
@@ -96,6 +99,8 @@ module tb_targets;
     wire [7:0] o_uo  = {o_out[30], o_out[29], o_out[28], o_out[6], o_out[27], o_out[26], o_out[25], o_out[24]};
     wire [7:0] o_uio = {o_out[37:32], o_out[31], 1'b0};
 
+`endif
+
     // ---------------------------------------------------------------
     // the comparison
     // ---------------------------------------------------------------
@@ -112,18 +117,22 @@ module tb_targets;
     always @(posedge clk) clk_n <= clk_n + 1;
     always @(negedge clk) if (clk_n >= 3) begin
         cmp("sky130/gf180 macro", m_uo, m_uio);
-        cmp("caravel",            c_uo, c_uio);
-        cmp("openframe",          o_uo, o_uio);
         if (r_uio_oe !== 8'hFE) pad_rule_fail = pad_rule_fail + 1;
+`ifndef TB_NO_CAR
+        cmp("caravel",            c_uo, c_uio);
         // Caravel: inputs 8-15 and 24 undriven, outputs 16-23 and 25-31 driven
         if (c_io_oeb[15:8] !== 8'hFF || c_io_oeb[24] !== 1'b1 ||
             c_io_oeb[23:16] !== 8'h00 || c_io_oeb[31:25] !== 7'h00) pad_rule_fail = pad_rule_fail + 1;
+`endif
+`ifndef TB_NO_OPF
+        cmp("openframe",          o_uo, o_uio);
         // Openframe: inputs 5, 16-23, 38 undriven with input on; outputs driven
         if (o_oeb[5] !== 1'b1 || o_oeb[23:16] !== 8'hFF || o_oeb[38] !== 1'b1 ||
             o_oeb[6] !== 1'b0 || o_oeb[37:24] !== 14'h0) pad_rule_fail = pad_rule_fail + 1;
         if ({o_ind[5], o_ind[23:16], o_ind[38]} !== 10'h0) pad_rule_fail = pad_rule_fail + 1;
         for (k = 0; k < 44; k = k + 1)
             if (o_oeb[k] === 1'b0 && {o_dm2[k], o_dm1[k], o_dm0[k]} !== 3'b110) pad_rule_fail = pad_rule_fail + 1;
+`endif
     end
 
     // activity, measured on the reference
@@ -161,6 +170,11 @@ module tb_targets;
         if (!$value$plusargs("SEED=%d", seed)) seed = 1;
         $display("\n=== tape-out targets in lockstep with the Tiny Tapeout top, seed %0d ===", seed);
         repeat (20) @(posedge clk);
+        // Leave reset and start the host on a falling edge: every later RX
+        // edge is a whole number of clocks on, so it lands mid-cycle, as a
+        // real line with setup and hold time does. On the rising edge the
+        // RTL and a gate-level netlist resolve the same-time race differently.
+        @(negedge clk);
         rst_n = 1'b1;
         #(2 * BIT_NS);
         send_byte(8'h03); #(12 * BIT_NS);         // PING

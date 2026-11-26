@@ -11,6 +11,11 @@
 #            ({scl}__{pvt}.lib under libs.ref/{scl}/lib/).
 # limits     the electrical limits LibreLane applies by default
 #            (open_pdks libs.tech/openlane/{scl}/config.tcl).
+# lib_file   the liberty file name under libs.ref/{scl}/lib/, when it is not
+#            {scl}__{pvt}.lib
+# gl_models  the cell simulation models, relative to the PDK directory, and
+# gl_defines the defines they need, for `tapeout.py glsim` (gate-level
+#            lockstep on a synthesised or routed netlist)
 
 [sky130A]
 description = "SkyWater 130 nm (open_pdks sky130A)"
@@ -28,6 +33,8 @@ output_load_pf = 0.033442
 tie = { hi = "sky130_fd_sc_hd__conb_1 HI", lo = "sky130_fd_sc_hd__conb_1 LO" }
 limits = { max_transition_ns = 0.75, max_capacitance_pf = 0.2, max_fanout = 10 }
 source = "open_pdks 1.0.471: libs.tech/openlane/sky130_fd_sc_hd/config.tcl lines 27-65; LibreLane 3.0.14 pdk_compat.py"
+gl_models = ["libs.ref/sky130_fd_sc_hd/verilog/primitives.v", "libs.ref/sky130_fd_sc_hd/verilog/sky130_fd_sc_hd.v"]
+gl_defines = ["FUNCTIONAL", "UNIT_DELAY=#1"]
 
 [gf180mcuD]
 description = "GlobalFoundries 180 nm MCU (open_pdks gf180mcuD), 5 V cells"
@@ -47,6 +54,8 @@ limits = { max_transition_ns = 3.0, max_capacitance_pf = 0.2, max_fanout = 10 }
 # LibreLane hardens on gf180mcuD (fetched by ciel). Pre-layout numbers in
 # targets/results/ name the package their liberty came from.
 source = "open_pdks 1.0.471: libs.tech/openlane/gf180mcu_fd_sc_mcu7t5v0/config.tcl lines 14-51, libs.tech/openlane/config.tcl line 21; LibreLane 3.0.14 pdk_compat.py"
+gl_models = ["libs.ref/gf180mcu_fd_sc_mcu7t5v0/verilog/primitives.v", "libs.ref/gf180mcu_fd_sc_mcu7t5v0/verilog/gf180mcu_fd_sc_mcu7t5v0.v"]
+gl_defines = ["FUNCTIONAL", "UNIT_DELAY=#1"]
 # LibreLane 3.0.14 skips KLayout DRC on gf180mcuD unless KLAYOUT_DRC_RUNSET
 # is set (steps/klayout.py, run_gf180mcu), and the PDK revision it pins
 # (open_pdks 54435919) does not set it. The path is where that revision
@@ -56,3 +65,31 @@ source = "open_pdks 1.0.471: libs.tech/openlane/gf180mcu_fd_sc_mcu7t5v0/config.t
 [gf180mcuD.librelane]
 KLAYOUT_DRC_RUNSET = "pdk_dir::libs.tech/klayout/tech/drc/gf180mcu.drc"
 KLAYOUT_DRC_DEFINES = { feol = "true", beol = "true", dummy = "true", dummy_no_sub_prev = "true", offgrid = "true", conn_drc = "true", wedge = "true", run_mode = "deep" }
+
+# IHP SG13G2 (130 nm SiGe BiCMOS, 1.2 V core cells). LibreLane 3.0.14 pins
+# IHP-Open-PDK c4b8b4e5 (librelane/pdk_hashes.yaml); every value below is
+# from that commit: libs.tech/librelane/config.tcl and
+# libs.tech/librelane/sg13g2_stdcell/config.tcl (corners, driving cell,
+# OUTPUT_CAP_LOAD 6.0 fF, tie cells, MAX_FANOUT_CONSTRAINT 10). The PDK sets
+# no MAX_TRANSITION / MAX_CAPACITANCE constraint, so LibreLane checks the
+# liberty defaults: default_max_transition 2.5074 ns and
+# default_max_capacitance 0.3 pF (sg13g2_stdcell_slow_1p08V_125C.lib lines
+# 35-37). Only three corners: the PDK ships no min/max RC extraction rules.
+[ihp-sg13g2]
+description = "IHP SG13G2 130 nm SiGe BiCMOS (IHP-Open-PDK), 1.2 V cells"
+foundry = "IHP"
+scl = "sg13g2_stdcell"
+corners = ["nom_fast_1p32V_m40C", "nom_slow_1p08V_125C", "nom_typ_1p20V_25C"]
+lib_pvt = { tt = "typ_1p20V_25C", ss = "slow_1p08V_125C", ff = "fast_1p32V_m40C" }
+lib_file = "{scl}_{pvt}.lib"
+default_power = { vdd = "VPWR", gnd = "VGND" }
+driving_cell = { cell = "sg13g2_buf_4", pin = "X" }
+output_load_pf = 0.006
+tie = { hi = "sg13g2_tiehi L_HI", lo = "sg13g2_tielo L_LO" }
+limits = { max_transition_ns = 2.5074, max_capacitance_pf = 0.3, max_fanout = 10 }
+source = "IHP-Open-PDK c4b8b4e5: ihp-sg13g2/libs.tech/librelane/config.tcl, libs.tech/librelane/sg13g2_stdcell/config.tcl lines 1-90, libs.ref/sg13g2_stdcell/lib/sg13g2_stdcell_slow_1p08V_125C.lib lines 24-37"
+gl_models = ["libs.ref/sg13g2_stdcell/verilog/sg13g2_stdcell.v"]
+gl_defines = ["FUNCTIONAL", "UNIT_DELAY=#1"]
+# the flip-flops read only the $setuphold delayed_* copies of their inputs,
+# which Icarus Verilog does not drive; glsim drives them from the pins
+gl_drive_delayed = true

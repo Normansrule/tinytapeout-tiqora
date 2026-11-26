@@ -41,7 +41,7 @@ COMPILE_ARGS += -g2012
 TOPLEVEL = tb
 COCOTB_TEST_MODULES = test
 
-.PHONY: formal formal-mutants equiv warnings sim lint synth area uart tour clean-sim explorer proto shared syncref syncdiff audit-mutants tpctl targets targets-bench
+.PHONY: coverage formal formal-mutants equiv warnings sim lint synth area uart tour clean-sim explorer proto shared syncref syncdiff audit-mutants tpctl targets targets-bench targets-gl
 
 sim: uart proto tpctl tour shared syncref syncdiff docs
 	@echo ""
@@ -71,6 +71,18 @@ targets:
 targets-bench:
 	iverilog -g2012 -o tb_targets.vvp -s tb_targets $(TARGET_RTL) tb_targets.sv
 	sh vv.sh tb_targets.vvp +SEED=$(SEED)
+
+# Gate-level lockstep (python3 syn/targets/tapeout.py glsim TARGET): the same
+# bench with one target's netlist, on its PDK's cell models, in place of
+# that target's RTL (GL_EXCLUDE). tapeout.py fills in the variables.
+GL_NL ?=
+GL_MODELS ?=
+GL_DEFS ?=
+GL_EXCLUDE ?=
+targets-gl:
+	@test -n "$(GL_NL)" || { echo "targets-gl: run it through tapeout.py glsim"; exit 2; }
+	iverilog -g2012 $(GL_DEFS) -o tb_targets_gl.vvp -s tb_targets $(filter-out $(GL_EXCLUDE),$(TARGET_RTL)) $(GL_NL) $(GL_MODELS) tb_targets.sv
+	sh vv.sh tb_targets_gl.vvp +SEED=$(SEED)
 
 uart:
 	iverilog -g2012 -o tb_uart.vvp -s tb_uart $(RTL) sync_tap.sv tb_uart.sv
@@ -174,6 +186,16 @@ syncdiff:
 	vvp -n tb_uart_tap.vvp +SYNCTAP=tap_uart.txt > /dev/null
 	vvp -n tb_proto_tap.vvp +SYNCTAP=tap_proto.txt > /dev/null
 	python3 sync_model.py --taps tap_uart.txt tap_proto.txt
+
+# Line and toggle coverage of the RTL under src/ from the self-checking
+# benches, rebuilt with Verilator (test/coverage.py). Each bench must also pass
+# there, or print what it prints under Icarus. The floors are the measured
+# totals (Verilator 5.020, 2026-11-26): a change that stops a bench reaching
+# code fails here. Lines left unrun are listed in coverage_report.txt and
+# explained in docs/TESTING.md.
+COV_BENCHES = uart proto tpctl tour
+coverage:
+	python3 coverage.py --min-line 94.8 --min-toggle 67.9 $(COV_BENCHES)
 
 audit-mutants:
 	python3 audit_mutants.py
