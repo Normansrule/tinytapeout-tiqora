@@ -1172,12 +1172,12 @@ def legend(d, x, y, w):
 def css(font_b64, for_page):
     font = f"@font-face{{font-family:'BP Mono';src:url(data:font/woff2;base64,{font_b64}) format('woff2');font-weight:300 800}}" if font_b64 else ""
     # Light: a blueprint sheet; dark: the same sheet at night. Both keep white-on-blue
-    # contrast above 4.5:1 for text (#ffffff on #1f5fbf is 6.1:1; #e8f2ff on #0a1a33 is 15.4:1).
+    # contrast above 4.5:1 for text (#ffffff on #0f3268 is 12.5:1; #f2f7ff on #06101f is 17.7:1).
     cl = "".join(f"--c-{k}:{v};" for k, v in CAT_LIGHT.items())
     cd = "".join(f"--c-{k}:{v};" for k, v in CAT_DARK.items())
-    theme_light = (cl + "--paper:#1f5fbf;--ink:#ffffff;--ink2:#d6e9ff;--grid:#70b2fc;--gridA:.22;--gridB:.42;"
+    theme_light = (cl + "--paper:#0f3268;--ink:#ffffff;--ink2:#e3efff;--grid:#5b93db;--gridA:.16;--gridB:.30;"
                    "--fill:rgba(255,255,255,.07);--fill2:rgba(255,255,255,.16);--hl:#ffd27a;--tab:rgba(255,255,255,.10)")
-    theme_dark = (cd + "--paper:#0a1a33;--ink:#e8f2ff;--ink2:#a9cdf5;--grid:#70b2fc;--gridA:.10;--gridB:.22;"
+    theme_dark = (cd + "--paper:#06101f;--ink:#f2f7ff;--ink2:#c3dcf8;--grid:#4f86cf;--gridA:.10;--gridB:.20;"
                   "--fill:rgba(112,178,252,.06);--fill2:rgba(112,178,252,.15);--hl:#ffd27a;--tab:rgba(112,178,252,.10)")
     sel = ":root" if for_page else "svg.bp"
     catcss = "".join(".cat-%s{--cat:var(--c-%s)}" % (k, k) for k in CATS)
