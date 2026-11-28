@@ -1,0 +1,311 @@
+{
+  "product": "Tiqora-Serial",
+  "soc": "src/tp_sync_soc.sv",
+  "pkg": "src/tp_pkg.sv",
+  "unit": "src/sync/sync_unit.sv",
+  "host": "src/uart/tp_host_uart.sv",
+  "timing_params": {
+    "NCH": "{} capture channels",
+    "NCMP": "{} triggers",
+    "NARM": "{} of them take deadlines (the rest fire by PULSE only)",
+    "DEPTH": "event queue depth {}"
+  },
+  "flag_params": {
+    "LATE": "Sticky LATE flag (STAT bit 7)"
+  },
+  "registers_intro": "A host reaches these registers over the serial port (next section); the offsets are the `addr` byte. The same timing unit and the same map as the full Tiqora chip, from the `SR_*` constants in `src/tp_pkg.sv`. Event words read from `EVENT`: bit 31 software mark (always 0 here, there is no CPU), bits 30:28 channel, bit 27 rising edge, bits 26:0 the timestamp's low 27 bits.",
+  "status_fields": {
+    "fifo_count": "events waiting in the queue",
+    "fifo_empty": "queue empty",
+    "fifo_full": "queue full",
+    "fifo_ovf": "overflow: an event was lost; sticky until reset",
+    "late": "LATE: reads 0 in this build (LATE = 0)",
+    "armed": "one bit per trigger: a deadline is armed",
+    "trig_pin": "one bit per trigger: the trigger pin's level",
+    "cap_level": "one bit per capture channel: the synchronised pin level"
+  },
+  "sections": [
+    {
+      "title": "Features",
+      "after": "summary",
+      "claims": [
+        {
+          "text": "No CPU and no external memory: a host computer sets deadlines and reads timestamps over the Tiny Tapeout UART pins, through the demo board's USB-serial bridge",
+          "label": "design",
+          "verify": [
+            {
+              "file": "src/tp_sync_soc.sv",
+              "pattern": "No core, no external memory, no QSPI"
+            }
+          ]
+        },
+        {
+          "text": "Serial port at 115,200 baud (434 clocks per bit at 50 MHz), 8 data bits, no parity, 1 stop bit, least significant byte first",
+          "label": "design",
+          "verify": [
+            {
+              "file": "src/tp_sync_soc.sv",
+              "pattern": "parameter int DIV   = 434,"
+            }
+          ]
+        },
+        {
+          "text": "Ping answers `5A 01`; an unknown command byte gets one NAK (`15`) and reaches no register",
+          "label": "measured",
+          "version": "blueprint 221e220, 2026-11-28",
+          "command": "make -C test proto",
+          "verify": [
+            {
+              "file": "test/tb_proto.sv",
+              "pattern": "\"all 253 other command bytes get exactly one NAK \\(0x15\\) each\""
+            },
+            {
+              "file": "test/tb_uart.sv",
+              "pattern": "\"ping returns the protocol version\""
+            }
+          ]
+        },
+        {
+          "text": "Host tool and library: `sw/tpctl.py`, with its own self-test",
+          "label": "measured",
+          "version": "blueprint 221e220, 2026-11-28",
+          "command": "make -C test tpctl",
+          "verify": [
+            {
+              "file": "test/Makefile",
+              "pattern": "^tpctl:"
+            }
+          ]
+        },
+        {
+          "text": "Formal proofs (Yosys + z3, bounded 8 clocks from reset, then 4-induction) of the timebase, the deadline comparators, the event queue and the capture lanes; every proof is broken by its mutants",
+          "label": "measured",
+          "version": "blueprint 221e220 + this branch's formal fixes, 2026-11-28, Yosys 0.33, z3",
+          "command": "make -C test formal formal-mutants",
+          "verify": [
+            {
+              "file": "syn/formal/run.sh",
+              "pattern": "^prove sync_compare  syn/formal/compare_props.svh \\$DM1$"
+            },
+            {
+              "file": "syn/formal/mutants.py",
+              "pattern": "proof = \\[l for l in fail if \"counterexample\" in l or \"induction\" in l\\]"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Timing characteristics",
+      "intro": "Clock cycles of the 50 MHz design clock (one timebase tick each), measured in RTL simulation at the pins unless the row says otherwise.",
+      "claims": [
+        {
+          "text": "A deadline written over serial drives its trigger pin on exactly the written tick",
+          "label": "measured",
+          "version": "blueprint 221e220, 2026-11-28",
+          "command": "make -C test uart",
+          "verify": [
+            {
+              "file": "test/tb_uart.sv",
+              "pattern": "\"it fired on the exact programmed tick, armed over serial\""
+            }
+          ]
+        },
+        {
+          "text": "A deadline already in the past when its write commits fires on the next clock, for the programmed pulse width (8 ticks in the test)",
+          "label": "measured",
+          "version": "blueprint 221e220, 2026-11-28",
+          "command": "make -C test proto",
+          "verify": [
+            {
+              "file": "test/tb_proto.sv",
+              "pattern": "\"a deadline already in the past fires on the first clock after the write commits, 8 ticks wide\""
+            }
+          ]
+        },
+        {
+          "text": "Deadlines up to 2^31 - 5,000 ticks ahead wait; 2^31 + 5,000 ahead counts as late and fires at once (the comparator is wrap-safe within 2^31 ticks)",
+          "label": "measured",
+          "version": "blueprint 221e220, 2026-11-28",
+          "command": "make -C test proto",
+          "verify": [
+            {
+              "file": "test/tb_proto.sv",
+              "pattern": "\"a deadline 2\\^31 - 5,000 ticks ahead stays armed: it is in the future\""
+            },
+            {
+              "file": "test/tb_proto.sv",
+              "pattern": "\"a deadline 2\\^31 \\+ 5,000 ticks ahead is outside the window"
+            }
+          ]
+        },
+        {
+          "text": "Two edges in the same clock are both queued, lowest channel first, with the same timestamp",
+          "label": "measured",
+          "version": "blueprint 221e220, 2026-11-28",
+          "command": "make -C test proto",
+          "verify": [
+            {
+              "file": "test/tb_proto.sv",
+              "pattern": "\"and both carry the timestamp of the clock they rose in\""
+            }
+          ]
+        },
+        {
+          "text": "The four bytes of a read reply are one sample, taken in the clock the port read the register",
+          "label": "measured",
+          "version": "blueprint 221e220, 2026-11-28",
+          "command": "make -C test proto",
+          "verify": [
+            {
+              "file": "test/tb_proto.sv",
+              "pattern": "\"the 4 bytes of a TIME reply are the timebase of the clock the port read it"
+            }
+          ]
+        },
+        {
+          "text": "Rate trim: TRATE +0.5 and -0.5 give 1.5 and 0.5 ticks per clock (to within one tick), TRATE 0 restores one",
+          "label": "measured",
+          "version": "blueprint 221e220, 2026-11-28",
+          "command": "make -C test uart",
+          "verify": [
+            {
+              "file": "test/tb_uart.sv",
+              "pattern": "\"TRATE 0 restores one tick per clock\""
+            }
+          ]
+        },
+        {
+          "text": "Highest clock with setup timing met at the slowest corner (max_ss_100C_1v60): about 65 MHz",
+          "label": "estimate",
+          "basis": "20 ns period minus the +4.68 ns routed setup slack at max_ss_100C_1v60, GitHub run 41474835620 (branch timing-speed-2 3c58720, LibreLane 3.0.14), as the README Status row gives it"
+        }
+      ]
+    },
+    {
+      "title": "Known limitations",
+      "claims": [
+        {
+          "text": "No frame timeout: a command cut short waits for its missing bytes, so the next command's bytes complete it (a ping after a cut write is taken as its fifth byte). Only reset recovers a lost frame",
+          "label": "measured",
+          "version": "blueprint 221e220, 2026-11-28",
+          "command": "make -C test proto",
+          "verify": [
+            {
+              "file": "test/tb_proto.sv",
+              "pattern": "\"a ping after a cut write is taken as its fifth byte: no reply, nothing written\""
+            }
+          ]
+        },
+        {
+          "text": "A write commits only when all six bytes have arrived; a cut write commits nothing",
+          "label": "measured",
+          "version": "blueprint 221e220, 2026-11-28",
+          "command": "make -C test proto",
+          "verify": [
+            {
+              "file": "test/tb_proto.sv",
+              "pattern": "\"a write that stops after 2 of 4 data bytes commits nothing\""
+            }
+          ]
+        },
+        {
+          "text": "Bytes sent while a reply is going out are dropped: wait for the whole reply",
+          "label": "measured",
+          "version": "blueprint 221e220, 2026-11-28",
+          "command": "make -C test proto",
+          "verify": [
+            {
+              "file": "test/tb_proto.sv",
+              "pattern": "\"a ping sent during a 4-byte reply is ignored: 4 bytes come back, not 6\""
+            }
+          ]
+        },
+        {
+          "text": "The event queue holds 2 events; a third before a read is dropped (not delayed) and sets the sticky OVF flag",
+          "label": "measured",
+          "version": "blueprint 221e220, 2026-11-28",
+          "command": "make -C test proto",
+          "verify": [
+            {
+              "file": "test/tb_proto.sv",
+              "pattern": "\"a third read returns 0: the CAP2 edge was dropped, not delayed\""
+            },
+            {
+              "file": "src/tp_sync_soc.sv",
+              "pattern": "parameter int DEPTH = 2,"
+            }
+          ]
+        },
+        {
+          "text": "Trigger 2 has no deadline register: it fires only by PULSE",
+          "label": "design",
+          "verify": [
+            {
+              "file": "src/tp_sync_soc.sv",
+              "pattern": "parameter int NARM  = 2,"
+            }
+          ]
+        },
+        {
+          "text": "No sticky LATE flag in this tile: STAT bit 7 always reads 0 (the tile did not route with it)",
+          "label": "measured",
+          "version": "blueprint 221e220, 2026-11-28",
+          "command": "make -C test proto",
+          "verify": [
+            {
+              "file": "test/tb_proto.sv",
+              "pattern": "\"STAT bit 7 stays 0: the LATE flag is not built in Tiqora-Serial\""
+            },
+            {
+              "file": "src/tp_sync_soc.sv",
+              "pattern": "parameter bit LATE  = 1'b0,"
+            }
+          ]
+        },
+        {
+          "text": "Event timestamps carry the low 27 bits of the timebase (2.68 s at 50 MHz before they wrap); read `TIME` to place them",
+          "label": "design",
+          "verify": [
+            {
+              "file": "src/sync/sync_unit.sv",
+              "pattern": "assign fifo_wdata = \\{1'b0, sel_ch, work_rise\\[sel_ch\\], work_ts\\};"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "rtl_mutants": [
+    {
+      "name": "RTL: baud divisor 434 -> 433",
+      "file": "src/tp_sync_soc.sv",
+      "old": "parameter int DIV   = 434,",
+      "new": "parameter int DIV   = 433,"
+    },
+    {
+      "name": "RTL: LATE flag built",
+      "file": "src/tp_sync_soc.sv",
+      "old": "parameter bit LATE  = 1'b0,",
+      "new": "parameter bit LATE  = 1'b1,"
+    },
+    {
+      "name": "RTL: ping reply byte changed",
+      "file": "src/uart/tp_host_uart.sv",
+      "old": "RSP_MAGIC = 8'h5A",
+      "new": "RSP_MAGIC = 8'h5B"
+    },
+    {
+      "name": "RTL: protocol version bumped",
+      "file": "src/uart/tp_host_uart.sv",
+      "old": "VERSION = 8'h01",
+      "new": "VERSION = 8'h02"
+    },
+    {
+      "name": "test: cut-frame check removed",
+      "file": "test/tb_proto.sv",
+      "old": "\"a ping after a cut write is taken as its fifth byte: no reply, nothing written\"",
+      "new": "\"removed\""
+    }
+  ]
+}

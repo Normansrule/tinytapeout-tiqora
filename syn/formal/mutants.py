@@ -4,13 +4,13 @@ Usage, from the repository root: python3 syn/formal/mutants.py"""
 import subprocess, shutil, os, sys, tempfile
 repo = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else '.')
 muts = [
- ("fire one tick early", "sync_compare.sv", "(now + 32'd1) - deadline[i]", "(now + 32'd2) - deadline[i]"),
- ("fire one tick late", "sync_compare.sv", "(now + 32'd1) - deadline[i]", "(now + 32'd0) - deadline[i]"),
- ("unsigned compare (wrap bug)", "sync_compare.sv", "assign reached = ($signed((now + 32'd1) - deadline[i]) >= 0);", "assign reached = ((now + 32'd1) >= deadline[i]);"),
- ("never disarms", "sync_compare.sv", "armed[i]    <= 1'b0;", "armed[i]    <= 1'b1;"),
+ ("fire one tick early", "sync_compare.sv", "assign arm_time_m1 = arm_time - 32'd1;", "assign arm_time_m1 = arm_time - 32'd2;"),
+ ("fire one tick late", "sync_compare.sv", "assign arm_time_m1 = arm_time - 32'd1;", "assign arm_time_m1 = arm_time - 32'd0;"),
+ ("unsigned compare (wrap bug)", "sync_compare.sv", "assign reached = ($signed(now - deadline_m1[i]) >= 0);", "assign reached = (now >= deadline_m1[i]);"),
+ ("never disarms", "sync_compare.sv", "end else if (armed[i] && reached) begin\n                    armed[i]       <= 1'b0;", "end else if (armed[i] && reached) begin\n                    armed[i]       <= 1'b1;"),
  ("pulse one tick short", "sync_compare.sv", "if (fire)                        pulse_cnt[i] <= pw;", "if (fire)                        pulse_cnt[i] <= pw - 1'b1;"),
- ("fires while disarmed", "sync_compare.sv", "assign fire    = (armed[i] && reached) ||", "assign fire    = (reached) ||"),
- ("TADJ swallows the tick", "sync_timebase.sv", "now <= now + adj_in + 32'd1;", "now <= now + adj_in;"),
+ ("fires while disarmed", "sync_compare.sv", "assign fire = (armed[i] && reached) ||", "assign fire = (reached) ||"),
+ ("TADJ swallows the tick", "sync_timebase.sv", "{1'b0, adj_in[15:0]} + 17'd1;", "{1'b0, adj_in[15:0]};"),
  ("free run counts by 2", "sync_timebase.sv", "else          step = frac_co ? 32'd2 : 32'd1;", "else          step = frac_co ? 32'd2 : 32'd2;"),
  ("queue drops `lost` silently", "sync_event_fifo.sv", "if ((push && full) || lost) overflow <= 1'b1;", "if (push && full) overflow <= 1'b1;"),
  ("push into a full queue overwrites", "sync_event_fifo.sv", "assign do_push = push && !full;", "assign do_push = push;"),
@@ -29,6 +29,7 @@ caught = 0
 for name, f, a, b in muts:
     d = tempfile.mkdtemp(prefix="fmut_")
     os.makedirs(d + "/src/sync"); shutil.copy(repo + "/src/tp_pkg.sv", d + "/src/")
+    if os.path.exists(repo + "/src/tp_drive.sv"): shutil.copy(repo + "/src/tp_drive.sv", d + "/src/")
     for g in os.listdir(repo + "/src/sync"): shutil.copy(f"{repo}/src/sync/{g}", d + "/src/sync/")
     if os.path.isdir(repo + "/src/core"): shutil.copytree(repo + "/src/core", d + "/src/core")
     p = f"{d}/src/sync/{f}"; s = open(p).read()
@@ -36,7 +37,10 @@ for name, f, a, b in muts:
     open(p, "w").write(s.replace(a, b))
     r = subprocess.run(["sh", "syn/formal/run.sh"], cwd=repo, env={**os.environ, "FORMAL_SRC": d + "/src/sync", "FORMAL_OUT": d + "/out"}, capture_output=True, text=True)
     fail = [l for l in r.stdout.splitlines() if l.startswith("FAIL")]
-    if r.returncode != 0: caught += 1; print(f"  caught  {name}: {fail[0] if fail else r.stdout[-200:]}")
+    # caught only by a proof failing; a mutant that breaks the build (Yosys) proves nothing
+    proof = [l for l in fail if "counterexample" in l or "induction" in l]
+    if r.returncode != 0 and proof: caught += 1; print(f"  caught  {name}: {proof[0]}")
+    elif r.returncode != 0: print(f"  NOT A PROOF FAILURE  {name}: {fail[0] if fail else r.stdout[-200:]}")
     else: print(f"  MISSED  {name}")
     shutil.rmtree(d)
 print(f"formal mutants: {caught} of {len(muts)} caught")

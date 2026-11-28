@@ -138,6 +138,8 @@ docs:
 	cd .. && python3 docs/tools/routed_map.py --mutants
 	cd .. && python3 docs/tools/blueprint.py --check
 	cd .. && python3 docs/tools/blueprint.py --mutants
+	cd .. && python3 docs/tools/datasheet.py --check
+	cd .. && python3 docs/tools/datasheet.py --mutants
 
 # The blueprint sheet (docs/images/blueprint.svg, docs/site/blueprint.html):
 # drawn from the atlas, checked against it, mutants, and the page in a real
