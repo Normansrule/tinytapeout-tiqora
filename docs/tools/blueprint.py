@@ -595,7 +595,7 @@ def draw_view(d, lv, ox, oy, letter, title, blocks, area, letters, view_id):
         src = fl["src"]
         if src[0] == "FRAME":
             d.add(f'<rect class="pt" x="-5" y="{fy - 5}" width="10" height="10"/>')
-            d.add(flag(10, fy, name, "frame"))
+            d.add(flag(10, fy, name, "edge"))
             lv["flag_y"][src[1]] = fy
             fy += 16
     # boxes
@@ -606,7 +606,7 @@ def draw_view(d, lv, ox, oy, letter, title, blocks, area, letters, view_id):
         b = blocks[parent] if is_self else blocks[node]
         hier = (not is_self) and node in letters
         modes_only = (not is_self) and "tile" not in b["builds"]
-        cls = "blk" + (" self" if is_self else "") + (" hier" if hier else "") + (" modes" if modes_only else "")
+        cls = "blk" + (" self" if is_self else "") + (" hier" if hier else "") + (" modes" if modes_only else "") + f" cat-{b['category']}"
         key = node
         jump = f' data-jump="{letters[node][1]}"' if hier else ""
         a_ = area.get(b["module"])
@@ -615,6 +615,7 @@ def draw_view(d, lv, ox, oy, letter, title, blocks, area, letters, view_id):
         tip = f"{name} ({module}): {b['title']}. {l3}" + (f", {b['ff_bits']} flip-flops" if not is_self else ", this module's own cells outside its submodules")
         d.add(f"<title>{esc(tip)}</title>")
         d.add(f'<rect class="bx" x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{bh:.1f}"/>')
+        d.add(f'<rect class="band" x="{bx + 1:.1f}" y="{by + 1:.1f}" width="{bw - 2:.1f}" height="5"/>')
         if hier:
             d.add(f'<rect class="bx2" x="{bx + 4:.1f}" y="{by + 4:.1f}" width="{bw - 8:.1f}" height="{bh - 8:.1f}"/>')
         d.text(bx + 12, by + 22, name, "bn")
@@ -754,7 +755,7 @@ def draw_area(d, model, site, ox, oy, maxw):
     for k, x, y, w, h in squarify(items, cx0, cy0, rw, rh):
         b = blocks[k]
         lab = short(k)
-        d.add(f'<g class="cell" data-key="{esc(k)}"><title>{esc(lab)} ({esc(b["module"])}): {fnum(area[b["module"]])} µm² own cells</title>')
+        d.add(f'<g class="cell cat-{b["category"]}" data-key="{esc(k)}"><title>{esc(lab)} ({esc(b["module"])}): {fnum(area[b["module"]])} µm² own cells</title>')
         d.add(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}"/>')
         if w > tw(lab, 9) + 6 and h > 13:
             d.text(x + 3, y + 11, lab, "cl")
@@ -1108,6 +1109,18 @@ def sheet(atlas, site, font_b64, for_page=False):
     return "".join(d.parts), model, (width, sheet_h)
 
 
+# The atlas's six block categories, one colour each, in the order the legend lists them.
+CATS = ["interface", "compute", "memory", "timing", "control", "pins"]
+CAT_WORDS = {"interface": "QSPI, UART, GPIO, the host link", "compute": "the processor datapath",
+             "memory": "register file, ROM table, event queue", "timing": "the shared timing unit",
+             "control": "decode, arbitration, glue", "pins": "the Tiny Tapeout pin wrapper"}
+# light paper is #1f5fbf, dark paper #0a1a33: every colour keeps 3:1 or more against both
+CAT_LIGHT = {"interface": "#a6e1ff", "compute": "#ffbf99", "memory": "#93f5c8", "timing": "#ffe066",
+             "control": "#ffb3da", "pins": "#d2f79a"}
+CAT_DARK = {"interface": "#5cc4ff", "compute": "#ff9b66", "memory": "#4fe3a1", "timing": "#ffd23f",
+            "control": "#ff85c0", "pins": "#b5ec5c"}
+
+
 def legend(d, x, y, w):
     items = [
         ("box", "block: instance, module, measured own-cell area, flip-flops"),
@@ -1120,7 +1133,7 @@ def legend(d, x, y, w):
         ("inf", "output driven by the module's own logic"),
         ("open", "no net in the atlas at this level (own logic, or unused)"),
         ("port", "port of the module the view shows"),
-    ]
+    ] + [("cat", c) for c in CATS]
     h = 44 + 20 * len(items)
     d.add(f'<g class="view legend" transform="translate({x:.1f} {y:.1f})">')
     d.add(f'<rect class="frame" x="0" y="0" width="{w}" height="{h}"/>')
@@ -1145,6 +1158,9 @@ def legend(d, x, y, w):
             d.add(f'<path class="w inf" d="M{sx} {yy} H{sx + 34}"/>')
         elif kind == "open":
             d.add(f'<circle class="open" cx="{sx + 17}" cy="{yy}" r="3.2"/>')
+        elif kind == "cat":
+            d.add(f'<g class="cat-{text}"><rect class="sw" x="{sx}" y="{yy - 7}" width="34" height="12"/></g>')
+            text = f"{text}: {CAT_WORDS[text]}"
         elif kind == "port":
             d.add(f'<rect class="pt" x="{sx + 12}" y="{yy - 5}" width="10" height="10"/>')
         d.text(sx + 50, yy + 3.5, text, "lg")
@@ -1157,11 +1173,14 @@ def css(font_b64, for_page):
     font = f"@font-face{{font-family:'BP Mono';src:url(data:font/woff2;base64,{font_b64}) format('woff2');font-weight:300 800}}" if font_b64 else ""
     # Light: a blueprint sheet; dark: the same sheet at night. Both keep white-on-blue
     # contrast above 4.5:1 for text (#ffffff on #1f5fbf is 6.1:1; #e8f2ff on #0a1a33 is 15.4:1).
-    theme_light = ("--paper:#1f5fbf;--ink:#ffffff;--ink2:#d6e9ff;--grid:#70b2fc;--gridA:.22;--gridB:.42;"
+    cl = "".join(f"--c-{k}:{v};" for k, v in CAT_LIGHT.items())
+    cd = "".join(f"--c-{k}:{v};" for k, v in CAT_DARK.items())
+    theme_light = (cl + "--paper:#1f5fbf;--ink:#ffffff;--ink2:#d6e9ff;--grid:#70b2fc;--gridA:.22;--gridB:.42;"
                    "--fill:rgba(255,255,255,.07);--fill2:rgba(255,255,255,.16);--hl:#ffd27a;--tab:rgba(255,255,255,.10)")
-    theme_dark = ("--paper:#0a1a33;--ink:#e8f2ff;--ink2:#a9cdf5;--grid:#70b2fc;--gridA:.10;--gridB:.22;"
+    theme_dark = (cd + "--paper:#0a1a33;--ink:#e8f2ff;--ink2:#a9cdf5;--grid:#70b2fc;--gridA:.10;--gridB:.22;"
                   "--fill:rgba(112,178,252,.06);--fill2:rgba(112,178,252,.15);--hl:#ffd27a;--tab:rgba(112,178,252,.10)")
     sel = ":root" if for_page else "svg.bp"
+    catcss = "".join(".cat-%s{--cat:var(--c-%s)}" % (k, k) for k in CATS)
     c = f"""{font}
 {sel}{{{theme_light}}}
 @media (prefers-color-scheme:dark){{{sel}:not([data-theme=light]){{{theme_dark}}}}}
@@ -1192,7 +1211,7 @@ text{{fill:var(--ink)}}
 .bm{{font-size:10.5px;fill:var(--ink2)}}
 .ba{{font-size:10.5px;font-weight:600}}
 .bc{{font-size:9.5px;fill:var(--ink2);letter-spacing:.08em}}
-.pn{{font-size:9.5px;fill:var(--ink2)}}
+.pn{{font-size:9.5px;fill:var(--ink)}}
 .w{{fill:none;stroke:var(--ink);stroke-width:1.1;stroke-linejoin:round}}
 .wb{{stroke-width:2.2}}
 .sl{{stroke:var(--ink);stroke-width:1.2}}
@@ -1210,7 +1229,13 @@ text{{fill:var(--ink)}}
 .pd{{font-size:9.5px}}
 .brk{{fill:none;stroke:var(--ink2);stroke-width:1}}
 .die{{fill:none;stroke:var(--ink);stroke-width:1.6;stroke-dasharray:8 4}}
-.cell rect{{fill:var(--fill2);stroke:var(--ink);stroke-width:.8}}
+.cell rect{{fill:var(--cat,var(--fill2));fill-opacity:.32;stroke:var(--cat,var(--ink));stroke-width:.9}}
+{catcss}
+.blk .bx{{stroke:var(--cat,var(--ink));fill:var(--cat,var(--fill));fill-opacity:.12}}
+.blk.self .bx{{fill:none}}
+.band{{fill:var(--cat,var(--ink));opacity:.95}}
+.blk .bc{{fill:var(--cat,var(--ink2))}}
+.sw{{fill:var(--cat);stroke:var(--ink);stroke-width:.8}}
 .cl{{font-size:9px}}
 .dimn path{{fill:none;stroke:var(--ink2);stroke-width:.9}}.dimn .ah{{fill:var(--ink2)}}
 .dimt{{font-size:10px;fill:var(--ink2)}}
@@ -1276,7 +1301,7 @@ header h1{{font-size:15px;letter-spacing:.14em;margin:0;font-weight:700}}
 header a{{color:var(--ink);font-size:13px}}
 header .sp{{flex:1}}
 button{{font:inherit;font-size:12px;color:var(--ink);background:transparent;border:1px solid var(--ink2);border-radius:4px;padding:5px 9px;cursor:pointer}}
-button[aria-pressed=true]{{background:var(--fill2);border-color:var(--ink)}}
+button[aria-pressed=true]{{background:var(--ink);color:var(--paper);border-color:var(--ink)}}
 button:focus-visible,a:focus-visible{{outline:2px solid var(--hl);outline-offset:2px}}
 main{{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:0}}
 @media (max-width:900px){{main{{grid-template-columns:1fr}}}}
@@ -1298,11 +1323,11 @@ aside p{{margin:6px 0}}
 <h1>{esc(chip.upper())} · BLUEPRINT</h1>
 <a href="index.html">Explorer</a><a href="atlas.html">Chip atlas</a><a href="{esc(repo)}">Repository</a>
 <span class="sp"></span>
-<button type="button" id="fit" aria-pressed="true">Fit to width</button>
+<button type="button" id="fit" aria-pressed="false">Fit to width</button>
 <span role="group" aria-label="Theme"><button type="button" data-t="auto" aria-pressed="true">Auto</button> <button type="button" data-t="light" aria-pressed="false">Light</button> <button type="button" data-t="dark" aria-pressed="false">Dark</button></span>
 </header>
 <main>
-<div class="sheet" id="sheet">{svg_inner}</div>
+<div class="sheet full" id="sheet">{svg_inner}</div>
 <aside id="panel" aria-live="polite">
 <h2>How to read it</h2>
 <p>Every box is a block from the atlas, which Yosys builds from the submitted RTL. Tab or click a box to see its ports, connections, area and tests; buses to and from it light up. Enter on a block with a balloon jumps to its detail. Escape clears.</p>
@@ -1321,7 +1346,7 @@ function theme(t){{if(t==="auto")root.removeAttribute("data-theme");else root.se
 theme(store("bp-theme")||"auto");
 document.querySelectorAll("[data-t]").forEach(function(b){{b.addEventListener("click",function(){{theme(b.dataset.t);}});}});
 var fit=document.getElementById("fit"), sheet=document.getElementById("sheet");
-fit.addEventListener("click",function(){{var on=fit.getAttribute("aria-pressed")!=="true";fit.setAttribute("aria-pressed",String(on));sheet.classList.toggle("full",!on);fit.textContent=on?"Fit to width":"Actual size";}});
+fit.addEventListener("click",function(){{var on=fit.getAttribute("aria-pressed")!=="true";fit.setAttribute("aria-pressed",String(on));sheet.classList.toggle("full",!on);}});
 // path lengths for the ink-in animation
 svg.querySelectorAll(".draw .w,.draw .bx,.draw .frame").forEach(function(p){{var L=0;try{{L=Math.ceil(p.getTotalLength?p.getTotalLength():0);}}catch(e){{}}if(L)p.style.setProperty("--len",L);}});
 function esc(s){{return String(s).replace(/[&<>"]/g,function(c){{return {{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}}[c];}});}}
