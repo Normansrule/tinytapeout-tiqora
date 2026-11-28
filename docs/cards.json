@@ -3,6 +3,7 @@
   "cards": [
     {
       "id": "time",
+      "hue": "timing",
       "eyebrow": "Deadlines",
       "evidence": "recorded",
       "visual": "wave",
@@ -15,6 +16,7 @@
     },
     {
       "id": "serial",
+      "hue": "interface",
       "eyebrow": "No CPU",
       "evidence": "recorded",
       "visual": "bytes",
@@ -35,6 +37,7 @@
     },
     {
       "id": "die",
+      "hue": "pins",
       "eyebrow": "Tiny Tapeout",
       "evidence": "measured",
       "visual": "die",
@@ -57,6 +60,7 @@
     },
     {
       "id": "evidence",
+      "hue": "evidence",
       "eyebrow": "Evidence",
       "evidence": "measured",
       "visual": "bars",

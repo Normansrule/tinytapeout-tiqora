@@ -1,0 +1,19 @@
+{
+  "note": "The README's opening banner, drawn by docs/tools/hero.py. Every number in these words must sit inside a cite string, and each cite must appear word for word in README.md.",
+  "eyebrow": "Open-source silicon · SkyWater sky130 · Tiny Tapeout",
+  "title": "Tiqora-Serial",
+  "word_hues": ["interface", "control", "compute", "timing"],
+  "tagline": "Hardware timestamps and cycle-exact triggers over USB serial, no CPU",
+  "tagline_lines": ["Hardware timestamps and cycle-exact", "triggers over USB serial, no CPU"],
+  "pills": [
+    {"text": "No CPU", "hue": "control"},
+    {"text": "Host link at 115,200 baud", "hue": "interface"},
+    {"text": "Exact-tick deadlines", "hue": "timing"},
+    {"text": "Tiny Tapeout 1 × 2 tiles", "hue": "pins"},
+    {"text": "Event queue", "hue": "memory"},
+    {"text": "Evidence on every number", "hue": "evidence"}
+  ],
+  "cite": ["115,200 baud", "Tiny Tapeout 1 × 2 tiles"],
+  "die_caption": "The die, with its measured cells",
+  "alt": "Tiqora-Serial: hardware timestamps and cycle-exact triggers over USB serial, no CPU. Beside the name, the 1 × 2 tile die with every module packed by its measured cell area and coloured by category, and the TRIG0 pin rising on the recorded deadline tick."
+}

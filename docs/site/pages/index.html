@@ -30,7 +30,7 @@
  </div>
 </section>
 
-<section class="layers bleed dark-band" id=layers aria-labelledby=layers-h>
+<section class="layers bleed dark-band" id=layers aria-labelledby=layers-h data-hue=memory>
  <div class=layers-stick>
   <div class=chapter>
    <p class=eyebrow>Inside the tile</p>
@@ -42,7 +42,7 @@
 </section>
 <script>TQLayout.stack(document.getElementById("layers"), DATA("routed"));</script>
 
-<section class="zoom bleed" id=zoom aria-labelledby=zoom-h>
+<section class="zoom bleed" id=zoom aria-labelledby=zoom-h data-hue=pins>
  <div class=zoom-stage>
   <canvas aria-hidden=true></canvas>
   <p class=zoom-label>Drawing {{die:cells}} cells…</p>
@@ -84,7 +84,7 @@ TQDie.mount(document.getElementById("zoom"), DATA("die"), {
 });
 </script>
 
-<section class=cv aria-labelledby=io-h>
+<section class=cv aria-labelledby=io-h data-hue=interface>
  <div class=chapter>
   <p class=eyebrow>The system</p>
   <h2 id=io-h>What goes in, and what comes out</h2>
@@ -93,7 +93,7 @@ TQDie.mount(document.getElementById("zoom"), DATA("die"), {
  <figure class=hero-art aria-label="Data flow through Tiqora-Serial">{{static:flow}}</figure>
 </section>
 
-<section class=cv aria-labelledby=dl-h>
+<section class=cv aria-labelledby=dl-h data-hue=timing>
  <div class=chapter>
   <p class=eyebrow>Time, to the tick</p>
   <h2 id=dl-h>Fire a pin on the exact tick</h2>
@@ -105,14 +105,14 @@ TQDie.mount(document.getElementById("zoom"), DATA("die"), {
 TQLabs.deadline(document.getElementById("deadline"), DATA("deadline"), { clockNs: DATA("site").clock_ns, recordedHref: "tours.html#seq=deadline" });
 </script>
 
-<section class="cv sub" aria-labelledby=sc-h>
+<section class="cv sub" aria-labelledby=sc-h data-hue=timing>
  <h2 id=sc-h>How the pin knows: the logic, lit by the recording</h2>
  <p>This is the whole of one deadline channel. The host leaves one number behind, the deadline minus one. Every clock, a subtractor takes it away from the timebase; the moment the answer stops being negative, an AND gate with the <em>armed</em> flip-flop lets <em>fire</em> through, and a small counter holds the pin high for the pulse width: eight clocks, unless the host sets another. Firing one clock early is deliberate: the pin comes out of a register, so it changes on the next edge, which is exactly the deadline.</p>
  {{static:schematic}}
 </section>
 <script>TQSchem.mount(document.getElementById("schem"), DATA("schematic"));</script>
 
-<section class=cv aria-labelledby=board-h>
+<section class=cv aria-labelledby=board-h data-hue=control>
  <div class=chapter>
   <p class=eyebrow>Run it</p>
   <h2 id=board-h>On a Basys 3, simulated</h2>
@@ -125,7 +125,7 @@ TQLabs.deadline(document.getElementById("deadline"), DATA("deadline"), { clockNs
 </section>
 <script>TQBoard.mount(document.getElementById("board"), DATA("board"));</script>
 
-<section class=cv aria-labelledby=reels-h>
+<section class=cv aria-labelledby=reels-h data-hue=compute>
  <div class=chapter>
   <p class=eyebrow>Recorded, not drawn</p>
   <h2 id=reels-h>Watch it run</h2>
@@ -163,7 +163,7 @@ TQLabs.deadline(document.getElementById("deadline"), DATA("deadline"), { clockNs
 </script>
 <noscript><p>The tour list needs JavaScript; the tours are also in <code>docs/site/data/traces/</code> as JSON.</p></noscript>
 
-<section class=cv aria-labelledby=q>
+<section class=cv aria-labelledby=q data-hue=evidence>
  <div class=chapter>
   <p class=eyebrow>The details</p>
   <h2 id=q>Seven questions</h2>

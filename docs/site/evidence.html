@@ -819,6 +819,43 @@ section.sub > h2::before { display: none; }
   .board-live .scroll svg { min-width: 680px; }
   .treemap { overflow-x: auto; overscroll-behavior-x: contain; } .treemap svg { min-width: 620px; max-height: none; }
 }
+
+/* ------------------------------------------------------------ spectrum: one hue per atlas category (docs/tools/spectrum.py) */
+/* The values are spectrum.py's; `python3 docs/tools/spectrum.py --check` fails if they drift. --hd-* are for the
+   always-dark scenes (the opening shot, the dark bands), whatever the page theme. */
+:root { --h-interface:#1d5fd1;--h-interface-f:#2f7cf6;--h-interface-w:#e8f1ff;--h-compute:#b8400b;--h-compute-f:#ea5f1a;--h-compute-w:#fff0e6;--h-memory:#0b7a52;--h-memory-f:#13a06c;--h-memory-w:#e3f8ef;--h-timing:#935300;--h-timing-f:#c98200;--h-timing-w:#fff4dc;--h-control:#b0236e;--h-control-f:#e0368c;--h-control-w:#fde8f2;--h-pins:#3d7a0c;--h-pins-f:#4f9a12;--h-pins-w:#ecf7e1;--h-evidence:#6a3fc8;--h-evidence-f:#8257e5;--h-evidence-w:#f1ebff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --h-interface:#6cb4ff;--h-interface-f:#4a9dff;--h-interface-w:#0f2240;--h-compute:#ff9a62;--h-compute-f:#ff7a3d;--h-compute-w:#33190b;--h-memory:#45dba0;--h-memory-f:#25c486;--h-memory-w:#0a2a1f;--h-timing:#ffbf3c;--h-timing-f:#ffb000;--h-timing-w:#2e2006;--h-control:#ff85c2;--h-control-f:#ff5aa8;--h-control-w:#33102a;--h-pins:#a6e26a;--h-pins-f:#8fd14f;--h-pins-w:#17260b;--h-evidence:#b79cff;--h-evidence-f:#a27dff;--h-evidence-w:#1e1538; } }
+:root[data-theme="dark"] { --h-interface:#6cb4ff;--h-interface-f:#4a9dff;--h-interface-w:#0f2240;--h-compute:#ff9a62;--h-compute-f:#ff7a3d;--h-compute-w:#33190b;--h-memory:#45dba0;--h-memory-f:#25c486;--h-memory-w:#0a2a1f;--h-timing:#ffbf3c;--h-timing-f:#ffb000;--h-timing-w:#2e2006;--h-control:#ff85c2;--h-control-f:#ff5aa8;--h-control-w:#33102a;--h-pins:#a6e26a;--h-pins-f:#8fd14f;--h-pins-w:#17260b;--h-evidence:#b79cff;--h-evidence-f:#a27dff;--h-evidence-w:#1e1538; }
+:root { --hd-interface:#6cb4ff;--hd-interface-f:#4a9dff;--hd-interface-w:#0f2240;--hd-compute:#ff9a62;--hd-compute-f:#ff7a3d;--hd-compute-w:#33190b;--hd-memory:#45dba0;--hd-memory-f:#25c486;--hd-memory-w:#0a2a1f;--hd-timing:#ffbf3c;--hd-timing-f:#ffb000;--hd-timing-w:#2e2006;--hd-control:#ff85c2;--hd-control-f:#ff5aa8;--hd-control-w:#33102a;--hd-pins:#a6e26a;--hd-pins-f:#8fd14f;--hd-pins-w:#17260b;--hd-evidence:#b79cff;--hd-evidence-f:#a27dff;--hd-evidence-w:#1e1538; }
+/* a thin spectrum under the header, in the order of the colour key */
+.top { border-image: linear-gradient(90deg, var(--h-interface-f), var(--h-compute-f), var(--h-memory-f), var(--h-timing-f), var(--h-control-f), var(--h-pins-f), var(--h-evidence-f)) 1; border-bottom-width: 3px; }
+@media (prefers-contrast: more) { .top { border-image: none; } }
+/* the word mark in the opening shot: drawn in the spectrum; its colour is the lowest-contrast stop, so a check
+   reading the colour measures the worst case */
+.reveal h1 { color: var(--hd-interface); background: linear-gradient(95deg, var(--hd-interface) 5%, var(--hd-control) 45%, var(--hd-compute) 75%, var(--hd-timing) 98%);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; padding-bottom: .06em; }
+@media (forced-colors: active) { .reveal h1 { -webkit-text-fill-color: CanvasText; background: none; } }
+.reveal-stage { background: radial-gradient(ellipse 45% 40% at 18% 22%, rgba(74, 157, 255, .16), transparent 70%),
+  radial-gradient(ellipse 40% 38% at 84% 18%, rgba(255, 90, 168, .13), transparent 70%),
+  radial-gradient(ellipse 70% 55% at 50% 78%, #13201a 0%, var(--screen) 70%); }
+/* each chapter takes the hue of what it shows (data-hue on its section) for its eyebrow and a short bar under its title */
+.chapter h2::after { content: ""; display: block; width: 4.5rem; height: 5px; border-radius: 3px; margin: 1.1rem auto 0; background: var(--ch, var(--h-timing-f)); }
+.chapter .eyebrow { color: var(--che, var(--h-timing)); }
+[data-hue=interface] { --ch: var(--h-interface-f); --che: var(--h-interface); --chd: var(--hd-interface); }
+[data-hue=compute] { --ch: var(--h-compute-f); --che: var(--h-compute); --chd: var(--hd-compute); }
+[data-hue=memory] { --ch: var(--h-memory-f); --che: var(--h-memory); --chd: var(--hd-memory); }
+[data-hue=timing] { --ch: var(--h-timing-f); --che: var(--h-timing); --chd: var(--hd-timing); }
+[data-hue=control] { --ch: var(--h-control-f); --che: var(--h-control); --chd: var(--hd-control); }
+[data-hue=pins] { --ch: var(--h-pins-f); --che: var(--h-pins); --chd: var(--hd-pins); }
+[data-hue=evidence] { --ch: var(--h-evidence-f); --che: var(--h-evidence); --chd: var(--hd-evidence); }
+.dark-band .chapter .eyebrow { color: var(--chd, var(--hd-timing)); }
+.dark-band .chapter h2::after { background: var(--chd, var(--hd-timing)); }
+/* the four big numbers, one hue each */
+.stat { border-top: 4px solid var(--sh, var(--line)); }
+.stat:nth-child(1) { --sh: var(--h-pins-f); } .stat:nth-child(2) { --sh: var(--h-memory-f); }
+.stat:nth-child(3) { --sh: var(--h-interface-f); } .stat:nth-child(4) { --sh: var(--h-compute-f); }
+.stat:nth-child(1) b { color: var(--h-pins); } .stat:nth-child(2) b { color: var(--h-memory); }
+.stat:nth-child(3) b { color: var(--h-interface); } .stat:nth-child(4) b { color: var(--h-compute); }
 </style>
 <script>try { const t = localStorage.getItem("tq-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>

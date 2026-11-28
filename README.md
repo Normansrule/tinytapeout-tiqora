@@ -6,6 +6,10 @@
 
 [**Open the website ▶**](https://normansrule.github.io/tinytapeout-tiqora/) · [**Quick start**](#quick-start) · [**Status**](#status) · [**How you talk to it**](#how-you-talk-to-it)
 
+<img src="docs/images/hero.svg" width="100%" alt="Tiqora-Serial: hardware timestamps and cycle-exact triggers over USB serial, no CPU. Beside the name, the 1 × 2 tile die with every module packed by its measured cell area and coloured by category, and the TRIG0 pin rising on the recorded deadline tick.">
+
+<sub>Banner drawn by <code>docs/tools/hero.py</code> from the measured cell area per module, the atlas categories and the recorded deadline; <code>make -C test docs</code> fails if it drifts.</sub>
+
 </div>
 
 Everything in this repository, explained and explorable in your browser: watch a serial session, type your own command bytes, open the chip atlas and check the evidence behind every number. No install, works on a phone.

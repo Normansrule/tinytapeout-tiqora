@@ -35,23 +35,31 @@ import re
 import sys
 from html import escape
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import spectrum  # noqa: E402
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = ROOT / "docs/images/cards"
 W, H = 460, 270
 FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
 MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
 
+# Colours: each card owns one hue of docs/tools/spectrum.py (its "hue" in docs/cards.json);
+# --he is that hue's text ink, --hi its fill for strokes and shapes, --hw its wash.
+_L, _D = spectrum.css_vars()
 STYLE = (
-    "svg{--bg:#ffffff;--edge:#d0d7de;--ink:#1f2328;--ink2:#59636e;--dim:#d8dee4;--box:#f6f8fa;"
-    "--hi:#bf6a00;--ok:#1a7f37;--acc:#0969da}"
+    "svg{--bg:#ffffff;--edge:#d0d7de;--ink:#1f2328;--ink2:#59636e;--dim:#d8dee4;--box:#f6f8fa;--glow:.16;" + _L + "}"
     "@media (prefers-color-scheme:dark){svg{--bg:#0d1117;--edge:#3d444d;--ink:#e6edf3;--ink2:#9198a1;"
-    "--dim:#30363d;--box:#151b23;--hi:#ffb000;--ok:#3fb950;--acc:#4493f8}}"
+    "--dim:#30363d;--box:#151b23;--glow:.26;" + _D + "}}"
+    + "".join(f".hue-{k}{{--he:var(--h-{k});--hi:var(--h-{k}-f);--hw:var(--h-{k}-w)}}" for k in spectrum.ORDER) +
+    ".hue-timing,.hue-compute,.hue-memory,.hue-control,.hue-pins,.hue-interface,.hue-evidence{--ok:var(--h-evidence-f);--acc:var(--h-interface)}"
+    ".glow{fill:var(--hi);opacity:var(--glow)}.bar{fill:var(--hi)}"
     f".bg{{fill:var(--bg);stroke:var(--edge)}}.t{{font:700 22px {FONT};fill:var(--ink);letter-spacing:-.3px}}"
-    f".e{{font:600 13px {FONT};fill:var(--hi)}}.l{{font:400 13.5px {FONT};fill:var(--ink2)}}"
+    f".e{{font:600 13px {FONT};fill:var(--he)}}.l{{font:400 13.5px {FONT};fill:var(--ink2)}}"
     f".m{{font:500 12px {MONO};fill:var(--ink2)}}.mb{{font:700 17px {MONO};fill:var(--ink)}}"
-    ".box{fill:var(--box);stroke:var(--edge)}.dim{stroke:var(--dim);fill:none}.hi{stroke:var(--hi);fill:none}"
+    ".box{fill:var(--hw);stroke:var(--hi);stroke-opacity:.55}.dim{stroke:var(--dim);fill:none}.hi{stroke:var(--hi);fill:none}"
     ".hif{fill:var(--hi)}.okf{fill:var(--ok)}.dimf{fill:var(--dim)}.acc{stroke:var(--acc);fill:none}"
-    ".pill{fill:none;stroke:var(--hi)}"
+    ".pill{fill:var(--hw);stroke:var(--hi)}"
     "@media (prefers-reduced-motion:no-preference){"
     ".draw{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.1s cubic-bezier(.23,1,.32,1) .25s forwards}"
     "@keyframes draw{to{stroke-dashoffset:0}}"
@@ -222,9 +230,17 @@ def render(card):
     lines = "".join(f"<text class=l x=40 y={222 + 20 * k}>{escape(t)}</text>" for k, t in enumerate(card["lines"]))
     alt = f"{card['title']}: " + " ".join(card["lines"])
     ev = card["evidence"]
+    hue = card.get("hue", "timing")
+    if hue not in spectrum.HUES:
+        errs = errs + [f"{card['id']}: hue {hue!r} is not in docs/tools/spectrum.py"]
+        hue = "timing"
     svg = (f"<svg xmlns='http://www.w3.org/2000/svg' width='{W}' height='{H}' viewBox='0 0 {W} {H}' role='img'"
-           f" aria-label='{escape(alt, quote=True)}'><title>{escape(alt)}</title><style>{STYLE}</style>"
+           f" class='hue-{hue}' aria-label='{escape(alt, quote=True)}'><title>{escape(alt)}</title><style>{STYLE}</style>"
+           f"<defs><clipPath id=cc><rect x=1 y=1 width={W - 2} height={H - 2} rx=15/></clipPath>"
+           f"<radialGradient id=gl><stop offset=0 style='stop-color:var(--hi)'/><stop offset=1 style='stop-color:var(--hi)' stop-opacity=0/></radialGradient></defs>"
            f"<rect class=bg x=.5 y=.5 width={W - 1} height={H - 1} rx=16/>"
+           f"<g clip-path='url(#cc)'><circle cx={W - 40} cy=10 r=210 fill='url(#gl)' style='opacity:var(--glow)'/>"
+           f"<rect class=bar x=0 y=0 width={W} height=6/></g>"
            f"<text class=e x=40 y=42>{escape(card['eyebrow'])}</text>"
            f"<rect class=pill x={W - 40 - 8 * len(ev) - 18} y=27 width={8 * len(ev) + 18} height=22 rx=11/>"
            f"<text class=e x={W - 40 - 9} y=42 text-anchor=end style='font-size:11.5px'>{escape(ev)}</text>"

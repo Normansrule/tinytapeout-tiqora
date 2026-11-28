@@ -138,6 +138,9 @@ docs:
 	cd .. && python3 docs/tools/routed_map.py --mutants
 	cd .. && python3 docs/tools/blueprint.py --check
 	cd .. && python3 docs/tools/blueprint.py --mutants
+	cd .. && python3 docs/tools/spectrum.py --check
+	cd .. && python3 docs/tools/hero.py --check
+	cd .. && python3 docs/tools/hero.py --mutants
 	cd .. && python3 docs/tools/datasheet.py --check
 	cd .. && python3 docs/tools/datasheet.py --mutants
 	cd .. && python3 docs/tools/schematic.py --check
