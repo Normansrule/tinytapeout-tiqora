@@ -431,6 +431,7 @@ at an internal flip-flop.
 |---|---|
 | `tb_uart.sv`, driving only the serial pins, including clock-rate trims of +0.5, -0.5 and 0 ticks per clock measured exactly | **36 / 36** |
 | `tb_proto.sv`, framing errors, glitches, all 253 unknown commands, partial frames, unmapped addresses, late bytes, queue loss, reconnection, bursts, STAT bit 7 (no LATE flag here), late deadlines, reply coherence, two edges in one clock | **41 / 41** |
+| `make fuzz`, random host traffic (writes, reads, pings, cut frames, random command bytes, bytes sent mid-reply) against `test/fuzz.py`'s own protocol model: every reply byte and every register access compared, about 1,000 bytes per seed; `make audit-mutants` breaks the port 3 ways for it, one of which `tb_proto` and `tb_uart` miss | **4 seeds × 5 checks** |
 | `sync_model.py`, the timing unit against a Python reference model, every output on every clock, three builds, and no pin event lost without overflow | **4 / 4** |
 | `make syncdiff`, the same model on the timing unit inside the chip as the UART host port drives it in `tb_uart` and `tb_proto` (`test/sync_tap.sv`), every output on every clock; Tiqora runs it on its CPU front end | **2 / 2** |
 | `test.py` cocotb, through the Tiny Tapeout pin interface | **5 / 5** |

@@ -70,6 +70,24 @@ MUTANTS = [
      "pend_ts   <= now[26:0];",
      "pend_ts   <= now[26:0] + 27'd1;",
      "proto"),
+    # Random host traffic (make fuzz, test/fuzz.py). The first slipped past
+    # make proto and make uart until 2026-12-01: their late bytes all land
+    # while more than one reply byte is still to go.
+    ("fuzz: the port takes commands again while its last reply byte is on the line",
+     "src/uart/tp_host_uart.sv",
+     "end else if (count == 3'd0 && !tx_busy) begin",
+     "end else if (count == 3'd0) begin",
+     "fuzz"),
+    ("fuzz: the address comes from the high nibble",
+     "src/uart/tp_host_uart.sv",
+     "reg_addr <= rx_data[3:0];",
+     "reg_addr <= rx_data[7:4];",
+     "fuzz"),
+    ("fuzz: write data bytes go in reversed",
+     "src/uart/tp_host_uart.sv",
+     "payload <= {rx_data, payload[31:8]};",
+     "payload <= {payload[23:0], rx_data};",
+     "fuzz"),
 ]
 
 

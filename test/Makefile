@@ -2,6 +2,8 @@
 #
 #   make            cocotb + Icarus, the Tiny Tapeout standard flow
 #   make sim        the self-checking Icarus testbenches (no cocotb needed)
+#   make fuzz       random host traffic against test/fuzz.py's protocol model
+#                   (FUZZ_SEEDS="1 2 3", FUZZ_FRAMES=n)
 #   make lint       Verilator -Wall
 #   make warnings   lint, plus Yosys synthesis with zero warnings
 #   make synth      Yosys elaboration and flip-flop count
@@ -41,9 +43,9 @@ COMPILE_ARGS += -g2012
 TOPLEVEL = tb
 COCOTB_TEST_MODULES = test
 
-.PHONY: coverage formal formal-mutants equiv warnings sim lint synth area uart tour clean-sim explorer proto shared syncref syncdiff audit-mutants tpctl targets targets-bench targets-gl blueprint
+.PHONY: coverage formal formal-mutants equiv warnings sim lint synth area uart tour clean-sim explorer proto fuzz shared syncref syncdiff audit-mutants tpctl targets targets-bench targets-gl blueprint
 
-sim: uart proto tpctl tour shared syncref syncdiff docs
+sim: uart proto fuzz tpctl tour shared syncref syncdiff docs
 	@echo ""
 	@echo "all testbenches finished — check for FAILED above"
 
@@ -91,6 +93,22 @@ uart:
 proto:
 	iverilog -g2012 -o tb_proto.vvp -s tb_proto $(RTL) sync_tap.sv tb_proto.sv
 	sh vv.sh tb_proto.vvp
+
+# Random host traffic: test/fuzz.py writes a random byte stream (writes, reads,
+# pings, cut frames, random command bytes, bytes sent mid-reply) and what its
+# own protocol model expects; tb_fuzz.sv plays it at the pins and logs every
+# reply byte and register access; fuzz.py compares.
+FUZZ_SEEDS  ?= 1 2 3 4
+FUZZ_FRAMES ?= 300
+fuzz:
+	@iverilog -g2012 -o tb_fuzz.vvp -s tb_fuzz $(RTL) tb_fuzz.sv
+	@n=0; for s in $(FUZZ_SEEDS); do \
+	  python3 fuzz.py gen $$s $(FUZZ_FRAMES) fuzz_in_$$s.txt fuzz_expect_$$s.txt || exit 1; \
+	  sh vv.sh tb_fuzz.vvp +IN=fuzz_in_$$s.txt +OUT=fuzz_out_$$s.txt > fuzz_$$s.log 2>&1 \
+	    || { cat fuzz_$$s.log; echo "*** fuzz: seed $$s did not finish"; exit 1; }; \
+	  python3 fuzz.py check fuzz_expect_$$s.txt fuzz_out_$$s.txt || { echo "*** fuzz: seed $$s failed"; exit 1; }; \
+	  n=$$((n+1)); \
+	done; echo "fuzz: $$n seeds passed ($(FUZZ_SEEDS))"
 
 # The explorer's guided tours, recorded from this RTL at the submitted top's pins
 # at 115,200 baud: every narrated step checked, the trace written to
