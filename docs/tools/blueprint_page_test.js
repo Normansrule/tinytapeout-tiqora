@@ -44,7 +44,7 @@ const { chromium } = require('playwright');
   const bgd = await p.evaluate(() => getComputedStyle(document.body).backgroundColor);
   await p.click('[data-t=light]');
   const bgl = await p.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  ok(bgd === 'rgb(10, 26, 51)' && bgl === 'rgb(31, 95, 191)', `[${rm}] theme buttons (${bgd} / ${bgl})`);
+  ok(bgd === 'rgb(6, 16, 31)' && bgl === 'rgb(15, 50, 104)', `[${rm}] theme buttons (${bgd} / ${bgl})`);
   await p.close();
  }
  const ph = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, colorScheme: 'dark' });
