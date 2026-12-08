@@ -415,7 +415,7 @@ dependencies beyond `pyserial`, and its protocol encoding is covered by a
 self-test that runs with no hardware at all:
 
 ```bash
-python3 sw/tpctl.py selftest          # 18 checks, no chip needed
+python3 sw/tpctl.py selftest          # 25 checks, no chip needed
 ```
 
 ### Command line
@@ -429,6 +429,7 @@ tpctl.py -p PORT arm 0 0.010          # fire trigger 0 in 10 ms
 tpctl.py -p PORT pulse 0b101          # fire triggers 0 and 2 now
 tpctl.py -p PORT drain                # print queued events
 tpctl.py -p PORT watch                # stream events until Ctrl-C
+tpctl.py -p PORT freq 0               # frequency and duty cycle on CAP0, to the tick
 tpctl.py -p PORT read 2               # raw register read
 tpctl.py -p PORT write 7 0x40         # raw register write
 ```
@@ -445,6 +446,7 @@ Add `--clock 25000000 --baud 57600` if you run the tile at another clock.
 | `configure_capture(enable, falling, both_edges)` | Which pins capture, and on which edge |
 | `status()` | Decoded `Status`: queue depth, overflow, armed mask, live pin levels |
 | `pop()` / `drain()` / `events()` | One event, all queued events, or a stream |
+| `measure_wave(channel, periods)` | Frequency, duty cycle and period spread of a square wave on one pin, from the chip's timestamps: exact to the tick, or `LostEdge` if the serial link cannot keep up (edges about 1 ms apart or more at 115200 baud; `wave_from_events()` does the same for events you already have) |
 | `set_pulse_width(ticks)` | Trigger pulse width |
 | `arm(channel, at)` | Fire a trigger on an exact timebase value |
 | `pulse(mask)` | Fire trigger channels immediately |
@@ -481,8 +483,8 @@ at an internal flip-flop.
 | `make fuzz`, random host traffic (writes, reads, pings, cut frames, random command bytes, bytes sent mid-reply) against `test/fuzz.py`'s own protocol model: every reply byte and every register access compared, about 1,000 bytes per seed; `make audit-mutants` breaks the port 3 ways for it, one of which `tb_proto` and `tb_uart` miss | **4 seeds × 5 checks** |
 | `sync_model.py`, the timing unit against a Python reference model, every output on every clock, three builds, and no pin event lost without overflow | **4 / 4** |
 | `make syncdiff`, the same model on the timing unit inside the chip as the UART host port drives it in `tb_uart` and `tb_proto` (`test/sync_tap.sv`), every output on every clock; Tiqora runs it on its CPU front end | **2 / 2** |
-| `test.py` cocotb, through the Tiny Tapeout pin interface | **5 / 5** |
-| `tpctl.py selftest`, host protocol with no hardware | **19 / 19** |
+| `test.py` cocotb, through the Tiny Tapeout pin interface, including the host wave meter on a 120,000-clock wave measured exactly and a too-fast wave reported as `LostEdge` | **7 / 7** |
+| `tpctl.py selftest`, host protocol and the wave meter's decoder (wrap, lost edge, marks) with no hardware | **25 / 25** |
 | `make coverage`, the same benches rebuilt with Verilator 5.020: each must pass there too, and line and toggle coverage of `src/` must stay at the measured floor. The 7 unrun lines are the tied-off Xpulse port, the LATE compare this tile leaves out, and FSM `default` arms no reset state reaches | **94.8% line, 68.0% toggle** |
 | `make formal`, the timing unit proven for every input sequence (bounded 8 clocks, then 4-induction): exact counting, fire on the armed tick, pulse width, an event queue that keeps every event in order or flags overflow, a pin edge captured a constant 3 clocks later; `make formal-mutants` breaks it 16 ways | **6 / 6 proven, 16 / 16 mutants caught** |
 | Verilator `-Wall` | **clean** (two documented waivers) |
@@ -614,7 +616,7 @@ make tour     # only the recorded tour (13 checks); then python3 ../docs/tools/t
 make lint     # Verilator -Wall
 make synth    # Yosys elaboration
 make area LIB=<path>   # real sky130 area: cells, flip-flops, fit per tile size
-make          # the cocotb tests, from the pins only (5 tests)
+make          # the cocotb tests, from the pins only (7 tests)
 make -C ../fpga/basys3 sim   # the whole Basys 3 board design (7 checks)
 ```
 

@@ -176,3 +176,76 @@ async def test_trigger_lands_on_exact_tick(dut):
     assert fired_at is not None, "trigger never fired"
     assert fired_at == deadline, \
         f"fired at tick {fired_at}, programmed for {deadline}"
+
+
+# --- the host-side wave meter (sw/tpctl.py) on the real RTL ---------------
+import sys as _sys
+_sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "sw"))
+import tpctl  # noqa: E402
+
+REG_CFG_BOTH = 1 << 16
+
+
+async def _square_wave(dut, high, low, state):
+    """Drive CAP0 (ui_in[0]) high `high` clocks, low `low` clocks, until
+    state['run'] goes False. Edges sit 0.5 ns off the integer-ns grid the
+    serial helpers use, so the two never write ui_in in the same step."""
+    await Timer(500, "ps")
+    while state["run"]:
+        dut.ui_in.value = int(dut.ui_in.value) | 1
+        await Timer(high * CLK_NS, "ns")
+        dut.ui_in.value = int(dut.ui_in.value) & ~1
+        await Timer(low * CLK_NS, "ns")
+
+
+async def _collect_edges(dut, count):
+    """What tpctl's Tiqora.measure_wave does, over the bench's serial line."""
+    await host_write(dut, REG_CFG, 0)                      # capture off,
+    while not (await host_read(dut, REG_STAT) >> 4) & 1:   # drop older events,
+        await host_read(dut, REG_EVENT)
+    await host_write(dut, REG_CFG, 0x01 | REG_CFG_BOTH)    # then CAP0, both edges
+    evs = []
+    for _ in range(4 * count + 8):                         # bounded: never hangs
+        if len(evs) >= count:
+            break
+        st = tpctl.Status.decode(await host_read(dut, REG_STAT))
+        if st.overflow:
+            raise tpctl.LostEdge("the event queue overflowed while measuring")
+        if not st.empty:
+            evs.append(tpctl.Event.decode(await host_read(dut, REG_EVENT)))
+    assert len(evs) >= count, f"only {len(evs)} of {count} edges arrived"
+    return evs
+
+
+@cocotb.test()
+async def test_wave_meter(dut):
+    """tpctl.wave_from_events on edges the chip timestamped: a 120,000-clock
+    wave, 40,000 high (417 Hz, 33.3% duty at 50 MHz), measured exactly."""
+    await reset(dut)
+    state = {"run": True}
+    cocotb.start_soon(_square_wave(dut, 40_000, 80_000, state))
+    evs = await _collect_edges(dut, 2 * 3 + 2)
+    state["run"] = False
+    w = tpctl.wave_from_events(evs, 0, 3)
+    dut._log.info("wave: %s, %.3f Hz", w, w.frequency())
+    assert w.periods == 3
+    assert w.period_sum == 3 * 120_000, f"period sum {w.period_sum}"
+    assert w.high_sum == 3 * 40_000, f"high sum {w.high_sum}"
+    assert w.period_min == w.period_max == 120_000
+
+
+@cocotb.test()
+async def test_wave_meter_too_fast(dut):
+    """A wave faster than the serial link can drain the two-event queue is
+    reported as lost edges (LostEdge), never as a wrong frequency."""
+    await reset(dut)
+    state = {"run": True}
+    cocotb.start_soon(_square_wave(dut, 5_000, 5_000, state))
+    try:
+        evs = await _collect_edges(dut, 2 * 3 + 2)
+        tpctl.wave_from_events(evs, 0, 3)
+        raised = False
+    except tpctl.LostEdge:
+        raised = True
+    state["run"] = False
+    assert raised, "a 10,000-clock wave should overrun the queue"

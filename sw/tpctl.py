@@ -132,6 +132,81 @@ class Status:
 
 
 # ---------------------------------------------------------------------
+# Wave meter: period, high time and spread of a square wave on one pin,
+# from hardware timestamps. The same algorithm and error cases as
+# tp_wave_from_edges() in the full Tiqora's sw/tp_apps.h.
+# ---------------------------------------------------------------------
+
+TS_MASK = 0x07FF_FFFF           # event timestamps are 27 bits
+
+
+class LostEdge(TiqoraError):
+    """Two edges of one pin in the same direction: one was dropped."""
+
+
+@dataclass
+class Wave:
+    periods: int        # full periods, rising edge to rising edge
+    period_sum: int     # ticks
+    high_sum: int       # ticks
+    period_min: int
+    period_max: int
+
+    def frequency(self, clock_hz: int = DEFAULT_CLOCK_HZ) -> float:
+        return self.periods * clock_hz / self.period_sum
+
+    def duty(self) -> float:
+        return self.high_sum / self.period_sum
+
+    def __str__(self) -> str:
+        return (f"{self.periods} periods: {self.period_sum / self.periods:.1f} ticks each "
+                f"(min {self.period_min}, max {self.period_max}), "
+                f"duty {100 * self.duty():.2f}%")
+
+
+def ts_diff(later: int, earlier: int) -> int:
+    """Ticks between two event timestamps, across the 27-bit wrap."""
+    return (later - earlier) & TS_MASK
+
+
+def wave_from_events(events, channel: int, periods: int) -> Wave:
+    """Up to `periods` full periods of pin `channel` from captured events.
+
+    Software marks and other channels are skipped. Raises LostEdge when two
+    edges in a row go the same way, and ValueError when the events hold
+    fewer periods than asked for.
+    """
+    w = Wave(0, 0, 0, 0xFFFF_FFFF, 0)
+    last_rise = last_fall = 0
+    prev = None
+    have_rise = False
+    for ev in events:
+        if w.periods >= periods:
+            break
+        if ev.software or ev.channel != channel:
+            continue
+        if ev.rising == prev:
+            raise LostEdge(f"two {'rising' if ev.rising else 'falling'} edges in a row "
+                           f"on pin {channel}: the wave is too fast to follow")
+        prev = ev.rising
+        if not ev.rising:
+            last_fall = ev.timestamp
+            continue
+        if have_rise:
+            p = ts_diff(ev.timestamp, last_rise)
+            w.period_sum += p
+            w.high_sum += ts_diff(last_fall, last_rise)
+            w.period_min = min(w.period_min, p)
+            w.period_max = max(w.period_max, p)
+            w.periods += 1
+        last_rise = ev.timestamp
+        have_rise = True
+    if w.periods < periods:
+        raise ValueError(f"only {w.periods} of {periods} periods in the events")
+    return w
+
+
+# ---------------------------------------------------------------------
 # Frame encoding and decoding, kept free of any serial dependency so it
 # can be tested without hardware
 # ---------------------------------------------------------------------
@@ -278,6 +353,36 @@ class Tiqora:
             if st.empty:
                 return out
             out.append(Event.decode(self.read_reg(REG_EVENT)))
+
+    def measure_wave(self, channel: int, periods: int = 8,
+                     timeout: float = 5.0) -> Wave:
+        """Measure `periods` full periods of the square wave on pin `channel`.
+
+        Captures both edges of that pin (every other capture channel is
+        switched off), drops older events, collects 2 * periods + 2 edges and
+        returns their Wave. Every edge is timestamped by the chip, so the
+        result is exact to the tick however slow the serial link is, as long
+        as the host keeps up: the queue holds two events and each one is a
+        serial round trip, so at 115200 baud edges must be about 1 ms apart
+        or more (see TESTING.md, make cocotb test_wave_meter). LostEdge says
+        it did not keep up; it never returns a wrong frequency for that.
+        """
+        self.configure_capture(enable=0)       # stop capturing, drop older
+        self.drain()                           # events, then capture this pin
+        self.configure_capture(enable=1 << channel, both_edges=True)
+        ovf0 = self.status().overflow
+        evs = []
+        deadline = _time.monotonic() + timeout
+        while len(evs) < 2 * periods + 2:
+            st = self.status()
+            if not ovf0 and st.overflow:
+                raise LostEdge("the event queue overflowed while measuring")
+            if st.empty:
+                if _time.monotonic() > deadline:
+                    raise TiqoraError(f"timed out after {len(evs)} edges on pin {channel}")
+                continue
+            evs.append(Event.decode(self.read_reg(REG_EVENT)))
+        return wave_from_events(evs, channel, periods)
 
     def events(self, poll: float = 0.001):
         """Yield events forever, polling the queue.
@@ -437,6 +542,34 @@ def selftest() -> int:
     fake.regs[REG_STAT] = 1 << 4
     chk(tp.pop() is None, "pop returns None on an empty queue")
 
+    def edges(*pairs):     # (rising, timestamp) on channel 2
+        return [Event(False, 2, r, t & TS_MASK) for r, t in pairs]
+    w = wave_from_events(edges((0, 50), (1, 100), (0, 400), (1, 1100), (0, 1400),
+                               (1, 2101), (0, 2400)), 2, 2)
+    chk(w.periods == 2 and w.period_sum == 2001 and w.high_sum == 600
+        and w.period_min == 1000 and w.period_max == 1001,
+        "wave_from_events: period, high time and spread from a falling-edge start")
+    w = wave_from_events(edges((1, TS_MASK - 99), (0, 200), (1, 900)), 2, 1)
+    chk(w.period_sum == 1000 and w.high_sum == 300,
+        "wave_from_events: correct across the 27-bit timestamp wrap")
+    w = wave_from_events([Event(True, 2, True, 5)] + edges((1, 0), (0, 10))
+                         + [Event(False, 3, True, 12)] + edges((1, 40)), 2, 1)
+    chk(w.period_sum == 40 and w.high_sum == 10,
+        "wave_from_events: skips software marks and other pins")
+    try:
+        wave_from_events(edges((1, 0), (0, 10), (0, 20), (1, 40)), 2, 1)
+        chk(False, "wave_from_events: two falling edges in a row raise LostEdge")
+    except LostEdge:
+        chk(True, "wave_from_events: two falling edges in a row raise LostEdge")
+    try:
+        wave_from_events(edges((1, 0), (0, 10)), 2, 1)
+        chk(False, "wave_from_events: too few edges raise ValueError")
+    except ValueError:
+        chk(True, "wave_from_events: too few edges raise ValueError")
+    chk(abs(Wave(4, 4000, 1200, 1000, 1000).frequency(50_000_000) - 50_000.0) < 1e-6
+        and Wave(4, 4000, 1200, 1000, 1000).duty() == 0.3,
+        "frequency and duty from the sums")
+
     try:
         tp.write_reg(99, 0)
         chk(False, "an out-of-range register is rejected")
@@ -474,6 +607,8 @@ def main(argv=None) -> int:
     p.add_argument("mask")
     p = sub.add_parser("arm", help="arm a trigger this many seconds from now")
     p.add_argument("channel", type=int); p.add_argument("seconds", type=float)
+    p = sub.add_parser("freq", help="measure frequency and duty cycle on a capture pin")
+    p.add_argument("channel", type=int); p.add_argument("--periods", type=int, default=8)
     p = sub.add_parser("capture", help="enable capture channels")
     p.add_argument("enable", help="bit mask, e.g. 0xFF")
 
@@ -502,6 +637,9 @@ def main(argv=None) -> int:
         tp.arm(a.channel, at); print(f"trigger {a.channel} armed for tick {at}")
     elif a.cmd == "capture":
         tp.configure_capture(enable=int(a.enable, 0)); print("ok")
+    elif a.cmd == "freq":
+        w = tp.measure_wave(a.channel, a.periods)
+        print(f"pin {a.channel}: {w.frequency(a.clock):.3f} Hz, {w}")
     elif a.cmd == "drain":
         evs = tp.drain()
         print(f"{len(evs)} event(s)")
