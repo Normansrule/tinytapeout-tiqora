@@ -222,7 +222,7 @@ dependencies beyond `pyserial`, and its protocol encoding is covered by a
 self-test that runs with no hardware at all:
 
 ```bash
-python3 sw/tpctl.py selftest          # 25 checks, no chip needed
+python3 sw/tpctl.py selftest          # 27 checks, no chip needed
 ```
 
 ### Command line
@@ -237,6 +237,7 @@ tpctl.py -p PORT pulse 0b101          # fire triggers 0 and 2 now
 tpctl.py -p PORT drain                # print queued events
 tpctl.py -p PORT watch                # stream events until Ctrl-C
 tpctl.py -p PORT freq 0               # frequency and duty cycle on CAP0, to the tick
+tpctl.py -p PORT train 0 20 5         # 5 pulses on TRIG0 at 20 Hz, each on an exact tick
 tpctl.py -p PORT read 2               # raw register read
 tpctl.py -p PORT write 7 0x40         # raw register write
 ```
@@ -257,6 +258,7 @@ Add `--clock 25000000 --baud 57600` if you run the tile at another clock.
 | `set_pulse_width(ticks)` | Trigger pulse width |
 | `arm(channel, at)` | Fire a trigger on an exact timebase value |
 | `pulse(mask)` | Fire trigger channels immediately |
+| `pulse_train(channel, period, n, width=None)` | `n` trigger pulses exactly `period` ticks apart, each armed on its timebase tick; refuses (`ValueError`) a period the serial link cannot keep up with, and raises `TiqoraError` rather than fire late. `min_train_period()` gives that limit (about 2.2 ms at 115200 baud: 25 bytes of 10 bits, estimate from the byte count; add `host_latency` for your USB adapter) |
 | `step(delta_ticks)` | Jump the clock. Coarse; use once. |
 | `trim(ppm)` | Slew the clock. Never makes a timestamp go backwards. |
 
@@ -287,7 +289,7 @@ at an internal flip-flop.
 |---|---|
 | `tb_uart.sv`, driving only the serial pins | **30 / 30** |
 | `tb_proto.sv`, framing errors, glitches, all 253 unknown commands, partial frames, unmapped addresses, late bytes, queue loss, reconnection, bursts, late deadlines, reply coherence | **35 / 35** |
-| `test.py` cocotb, through the Tiny Tapeout pin interface, including the host wave meter on a 120,000-clock wave measured exactly and a too-fast wave reported as `LostEdge` | **7 / 7** |
+| `test.py` cocotb, through the Tiny Tapeout pin interface, including the host wave meter on a 120,000-clock wave measured exactly, a too-fast wave reported as `LostEdge`, and a host pulse train landing every pulse on its exact tick | **8 / 8** |
 | `tpctl.py selftest`, host protocol with no hardware | **18 / 18** |
 | Verilator `-Wall` | **clean** (two documented waivers) |
 | Yosys elaboration | **passes, no latches** |
@@ -376,7 +378,7 @@ make sim      # the serial host port testbench
 make lint     # Verilator -Wall
 make synth    # Yosys elaboration
 make area LIB=<path>   # real sky130 area: cells, flip-flops, fit per tile size
-make          # the cocotb tests, from the pins only (7 tests)
+make          # the cocotb tests, from the pins only (8 tests)
 make -C ../fpga/basys3 sim   # the whole Basys 3 board design (7 checks)
 ```
 

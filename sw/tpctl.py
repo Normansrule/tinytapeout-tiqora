@@ -248,6 +248,7 @@ class Tiqora:
                  clock_hz: int = DEFAULT_CLOCK_HZ, timeout: float = 1.0,
                  transport=None):
         self.clock_hz = clock_hz
+        self.baud = baud
         if transport is not None:
             self._io = transport
         else:
@@ -426,6 +427,57 @@ class Tiqora:
         """Fire the trigger channels in `mask` immediately."""
         self.write_reg(REG_PULSE, mask & 0x7)
 
+    # Serial bytes on the critical path of one pulse-train step, worst case:
+    # two status reads to see the last deadline fire (the first may be sampled
+    # just before it), one arm write with its ACK, one time read to confirm.
+    TRAIN_STEP_BYTES = 6 + 6 + 7 + 6
+
+    def min_train_period(self, host_latency: float = 0.0) -> int:
+        """Shortest pulse_train() period, in ticks, at this baud rate.
+
+        host_latency is the extra delay of one round trip on your link, in
+        seconds: a USB serial adapter typically adds a millisecond or more
+        per round trip, and a step makes four of them.
+        """
+        byte_ticks = 10 * self.clock_hz / self.baud
+        return int(self.TRAIN_STEP_BYTES * byte_ticks + 4 * host_latency * self.clock_hz) + 1
+
+    def pulse_train(self, channel: int, period: int, n: int,
+                    width: int | None = None, start: int | None = None,
+                    host_latency: float = 0.0) -> int:
+        """Fire trigger `channel` (0 or 1) n times, `period` ticks apart.
+
+        Every edge lands on its exact tick: each one is a deadline in the
+        chip. The chip holds one deadline per channel, so the host arms the
+        next edge only after the previous one has fired, then reads the
+        timebase to confirm the new deadline was still ahead of it. If it
+        was not (the link was slower than `period` allows), this raises
+        TiqoraError instead of letting an edge land late unnoticed.
+        Returns the tick of the first edge.
+        """
+        if channel not in (0, 1):
+            raise ValueError("only channels 0 and 1 take deadlines")
+        need = self.min_train_period(host_latency)
+        if period < need:
+            raise ValueError(f"period {period} is under {need} ticks, "
+                             "the shortest this link can keep exact")
+        if width is not None:
+            self.set_pulse_width(width)
+        first = (self.time() + need if start is None else start) & 0xFFFF_FFFF
+        for k in range(n):
+            at = (first + k * period) & 0xFFFF_FFFF
+            if k:
+                while (self.status().armed >> channel) & 1:
+                    pass
+            self.arm(channel, at)
+            ahead = (at - self.time()) & 0xFFFF_FFFF
+            if ahead == 0 or ahead >= 1 << 31:
+                raise TiqoraError(f"edge {k} at tick {at} was armed too late; "
+                                  f"use a longer period than {period}")
+        while (self.status().armed >> channel) & 1:
+            pass
+        return first
+
 
 # ---------------------------------------------------------------------
 # Self-test: exercises the protocol against a model of the chip, so it
@@ -570,6 +622,16 @@ def selftest() -> int:
         and Wave(4, 4000, 1200, 1000, 1000).duty() == 0.3,
         "frequency and duty from the sums")
 
+    chk(tp.min_train_period() == 25 * 10 * 50_000_000 // 115_200 + 1,
+        "pulse_train limit: 25 bytes of 10 bits per step at 115200 baud")
+    n_writes = len(fake.writes)
+    try:
+        tp.pulse_train(0, tp.min_train_period() - 1, 3)
+        chk(False, "pulse_train refuses a period below the limit, writing nothing")
+    except ValueError:
+        chk(len(fake.writes) == n_writes,
+            "pulse_train refuses a period below the limit, writing nothing")
+
     try:
         tp.write_reg(99, 0)
         chk(False, "an out-of-range register is rejected")
@@ -607,6 +669,10 @@ def main(argv=None) -> int:
     p.add_argument("mask")
     p = sub.add_parser("arm", help="arm a trigger this many seconds from now")
     p.add_argument("channel", type=int); p.add_argument("seconds", type=float)
+    p = sub.add_parser("train", help="n trigger pulses, each on an exact tick")
+    p.add_argument("channel", type=int); p.add_argument("hz", type=float); p.add_argument("n", type=int)
+    p.add_argument("--width", type=int, default=None, help="pulse width in ticks")
+    p.add_argument("--latency", type=float, default=0.002, help="link round-trip latency, s")
     p = sub.add_parser("freq", help="measure frequency and duty cycle on a capture pin")
     p.add_argument("channel", type=int); p.add_argument("--periods", type=int, default=8)
     p = sub.add_parser("capture", help="enable capture channels")
@@ -637,6 +703,10 @@ def main(argv=None) -> int:
         tp.arm(a.channel, at); print(f"trigger {a.channel} armed for tick {at}")
     elif a.cmd == "capture":
         tp.configure_capture(enable=int(a.enable, 0)); print("ok")
+    elif a.cmd == "train":
+        period = int(round(a.clock / a.hz))
+        t0 = tp.pulse_train(a.channel, period, a.n, a.width, host_latency=a.latency)
+        print(f"{a.n} pulses on trigger {a.channel}, {period} ticks apart, first at tick {t0}")
     elif a.cmd == "freq":
         w = tp.measure_wave(a.channel, a.periods)
         print(f"pin {a.channel}: {w.frequency(a.clock):.3f} Hz, {w}")

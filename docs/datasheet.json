@@ -179,6 +179,38 @@
           "text": "Highest clock with setup timing met at the slowest corner (max_ss_100C_1v60): about 65 MHz",
           "label": "estimate",
           "basis": "20 ns period minus the +4.68 ns routed setup slack at max_ss_100C_1v60, GitHub run 41474835620 (branch timing-speed-2 3c58720, LibreLane 3.0.14), as the README Status row gives it"
+        },
+        {
+          "text": "Frequency and duty cycle from the host: `tpctl.py freq` / `Tiqora.measure_wave()` reads both edges of one pin and computes period, high time and spread from the chip's timestamps. A 120,000-clock wave with 40,000 high (417 Hz, 33.3%) measured exactly through the pins in simulation; a 10,000-clock wave overruns the 2-event queue over 115,200-baud serial and is reported as `LostEdge`, not as a wrong frequency",
+          "label": "measured",
+          "version": "v21 986e104, 2026-12-08",
+          "command": "make -C test wave",
+          "verify": [
+            {
+              "file": "test/test.py",
+              "pattern": "assert w.period_sum == 3 \\* 120_000"
+            },
+            {
+              "file": "test/test.py",
+              "pattern": "assert raised, \"a 10,000-clock wave should overrun the queue\""
+            }
+          ]
+        },
+        {
+          "text": "Exact-tick pulse trains from the host: `tpctl.py train` / `Tiqora.pulse_train()` arms each trigger deadline only after the previous one fired, so every pulse lands on its own timebase tick. Four pulses at the shortest period the link allows (`min_train_period()`, 108,507 clocks at 50 MHz and 115,200 baud) came out exactly that far apart, each exactly 150 clocks wide, through the pins in simulation; one clock shorter is refused before anything is written",
+          "label": "measured",
+          "version": "v22, 2026-12-09",
+          "command": "make -C test wave",
+          "verify": [
+            {
+              "file": "test/test.py",
+              "pattern": "assert \\[b - a for a, b in zip\\(rises, rises\\[1:\\]\\)\\] == \\[period\\] \\* 3"
+            },
+            {
+              "file": "test/test.py",
+              "pattern": "assert refused, \"a period under min_train_period\\(\\) must be refused\""
+            }
+          ]
         }
       ]
     },

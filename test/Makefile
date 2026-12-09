@@ -43,7 +43,7 @@ COMPILE_ARGS += -g2012
 TOPLEVEL = tb
 COCOTB_TEST_MODULES = test
 
-.PHONY: coverage formal formal-mutants equiv warnings sim lint synth area uart tour clean-sim explorer proto fuzz shared syncref syncdiff audit-mutants tpctl targets targets-bench targets-gl blueprint
+.PHONY: coverage formal formal-mutants equiv warnings sim lint synth area uart tour clean-sim explorer proto fuzz shared syncref syncdiff audit-mutants tpctl wave targets targets-bench targets-gl blueprint
 
 sim: uart proto fuzz tpctl tour shared syncref syncdiff docs
 	@echo ""
@@ -247,3 +247,14 @@ syncref:
 # and event word decoders, against a fake chip (no serial port needed).
 tpctl:
 	python3 ../sw/tpctl.py selftest
+
+# The host wave meter and pulse train (tpctl.py measure_wave, pulse_train) on
+# the RTL through the pins, running the real tpctl library: only these three
+# cocotb tests (the full cocotb run, `make`, has them too). The filter is
+# quoted because the cocotb makefile pastes it into a shell command unquoted.
+wave:
+	@rm -f results.xml
+	$(MAKE) results.xml "COCOTB_TEST_FILTER='test_(wave|pulse)'"
+	@! grep -q "<failure" results.xml && grep -q 'name="test_wave_meter_too_fast"' results.xml \
+	  && grep -q 'name="test_pulse_train"' results.xml \
+	  && echo "WAVE METER TESTS PASSED" || { echo "WAVE METER TESTS FAILED"; exit 1; }

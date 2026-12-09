@@ -88,6 +88,28 @@ MUTANTS = [
      "payload <= {rx_data, payload[31:8]};",
      "payload <= {payload[23:0], rx_data};",
      "fuzz"),
+    # Host pulse train (tpctl.py pulse_train): the cocotb test runs the real
+    # library against the RTL (make wave); the limit is in the self-test.
+    ("train: the next deadline is armed before the last one fired",
+     "sw/tpctl.py",
+     "            if k:\n                while (self.status().armed >> channel) & 1:\n                    pass\n",
+     "            if k:\n                pass\n",
+     "wave"),
+    ("train: each pulse one tick too long",
+     "src/sync/sync_compare.sv",
+     "if (fire)                        pulse_cnt[i] <= pw;",
+     "if (fire)                        pulse_cnt[i] <= pw + 1'b1;",
+     "wave"),
+    ("train: a period under the link limit is accepted",
+     "sw/tpctl.py",
+     "        if period < need:",
+     "        if period < 0:",
+     "tpctl"),
+    ("train: the limit leaves out the last reply's bytes",
+     "sw/tpctl.py",
+     "TRAIN_STEP_BYTES = 6 + 6 + 7 + 6",
+     "TRAIN_STEP_BYTES = 6 + 6 + 7",
+     "tpctl"),
 ]
 
 

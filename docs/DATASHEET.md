@@ -147,6 +147,8 @@ Clock cycles of the 50 MHz design clock (one timebase tick each), measured in RT
 | The four bytes of a read reply are one sample, taken in the clock the port read the register | ![measured](images/badges/measured.svg) (blueprint 221e220, 2026-11-28, `make -C test proto`) |
 | Rate trim: TRATE +0.5 and -0.5 give 1.5 and 0.5 ticks per clock (to within one tick), TRATE 0 restores one | ![measured](images/badges/measured.svg) (blueprint 221e220, 2026-11-28, `make -C test uart`) |
 | Highest clock with setup timing met at the slowest corner (max_ss_100C_1v60): about 65 MHz | ![estimate](images/badges/estimate.svg) (20 ns period minus the +4.68 ns routed setup slack at max_ss_100C_1v60, GitHub run 41474835620 (branch timing-speed-2 3c58720, LibreLane 3.0.14), as the README Status row gives it) |
+| Frequency and duty cycle from the host: `tpctl.py freq` / `Tiqora.measure_wave()` reads both edges of one pin and computes period, high time and spread from the chip's timestamps. A 120,000-clock wave with 40,000 high (417 Hz, 33.3%) measured exactly through the pins in simulation; a 10,000-clock wave overruns the 2-event queue over 115,200-baud serial and is reported as `LostEdge`, not as a wrong frequency | ![measured](images/badges/measured.svg) (v21 986e104, 2026-12-08, `make -C test wave`) |
+| Exact-tick pulse trains from the host: `tpctl.py train` / `Tiqora.pulse_train()` arms each trigger deadline only after the previous one fired, so every pulse lands on its own timebase tick. Four pulses at the shortest period the link allows (`min_train_period()`, 108,507 clocks at 50 MHz and 115,200 baud) came out exactly that far apart, each exactly 150 clocks wide, through the pins in simulation; one clock shorter is refused before anything is written | ![measured](images/badges/measured.svg) (v22, 2026-12-09, `make -C test wave`) |
 
 ## Known limitations
 
@@ -193,3 +195,4 @@ The README's manufacturing-facts table, verbatim (each row's source is in `docs/
 - `test/Makefile`
 - `test/tb_proto.sv`
 - `test/tb_uart.sv`
+- `test/test.py`

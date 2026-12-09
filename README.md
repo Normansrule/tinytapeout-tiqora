@@ -415,7 +415,7 @@ dependencies beyond `pyserial`, and its protocol encoding is covered by a
 self-test that runs with no hardware at all:
 
 ```bash
-python3 sw/tpctl.py selftest          # 25 checks, no chip needed
+python3 sw/tpctl.py selftest          # 27 checks, no chip needed
 ```
 
 ### Command line
@@ -430,6 +430,7 @@ tpctl.py -p PORT pulse 0b101          # fire triggers 0 and 2 now
 tpctl.py -p PORT drain                # print queued events
 tpctl.py -p PORT watch                # stream events until Ctrl-C
 tpctl.py -p PORT freq 0               # frequency and duty cycle on CAP0, to the tick
+tpctl.py -p PORT train 0 20 5         # 5 pulses on TRIG0 at 20 Hz, each on an exact tick
 tpctl.py -p PORT read 2               # raw register read
 tpctl.py -p PORT write 7 0x40         # raw register write
 ```
@@ -450,6 +451,7 @@ Add `--clock 25000000 --baud 57600` if you run the tile at another clock.
 | `set_pulse_width(ticks)` | Trigger pulse width |
 | `arm(channel, at)` | Fire a trigger on an exact timebase value |
 | `pulse(mask)` | Fire trigger channels immediately |
+| `pulse_train(channel, period, n, width=None)` | `n` trigger pulses exactly `period` ticks apart, each armed on its timebase tick; refuses (`ValueError`) a period the serial link cannot keep up with, and raises `TiqoraError` rather than fire late. `min_train_period()` gives that limit (about 2.2 ms at 115200 baud: 25 bytes of 10 bits, estimate from the byte count; add `host_latency` for your USB adapter) |
 | `step(delta_ticks)` | Jump the clock. Coarse; use once. |
 | `trim(ppm)` | Slew the clock. Never makes a timestamp go backwards. |
 
@@ -483,8 +485,8 @@ at an internal flip-flop.
 | `make fuzz`, random host traffic (writes, reads, pings, cut frames, random command bytes, bytes sent mid-reply) against `test/fuzz.py`'s own protocol model: every reply byte and every register access compared, about 1,000 bytes per seed; `make audit-mutants` breaks the port 3 ways for it, one of which `tb_proto` and `tb_uart` miss | **4 seeds × 5 checks** |
 | `sync_model.py`, the timing unit against a Python reference model, every output on every clock, three builds, and no pin event lost without overflow | **4 / 4** |
 | `make syncdiff`, the same model on the timing unit inside the chip as the UART host port drives it in `tb_uart` and `tb_proto` (`test/sync_tap.sv`), every output on every clock; Tiqora runs it on its CPU front end | **2 / 2** |
-| `test.py` cocotb, through the Tiny Tapeout pin interface, including the host wave meter on a 120,000-clock wave measured exactly and a too-fast wave reported as `LostEdge` | **7 / 7** |
-| `tpctl.py selftest`, host protocol and the wave meter's decoder (wrap, lost edge, marks) with no hardware | **25 / 25** |
+| `test.py` cocotb, through the Tiny Tapeout pin interface, including the host wave meter on a 120,000-clock wave measured exactly, a too-fast wave reported as `LostEdge`, and a host pulse train landing every pulse on its exact tick | **8 / 8** |
+| `tpctl.py selftest`, host protocol and the wave meter's decoder (wrap, lost edge, marks) and the pulse-train limit, with no hardware | **27 / 27** |
 | `make coverage`, the same benches rebuilt with Verilator 5.020: each must pass there too, and line and toggle coverage of `src/` must stay at the measured floor. The 7 unrun lines are the tied-off Xpulse port, the LATE compare this tile leaves out, and FSM `default` arms no reset state reaches | **94.8% line, 68.0% toggle** |
 | `make formal`, the timing unit proven for every input sequence (bounded 8 clocks, then 4-induction): exact counting, fire on the armed tick, pulse width, an event queue that keeps every event in order or flags overflow, a pin edge captured a constant 3 clocks later; `make formal-mutants` breaks it 16 ways | **6 / 6 proven, 16 / 16 mutants caught** |
 | Verilator `-Wall` | **clean** (two documented waivers) |
@@ -616,7 +618,7 @@ make tour     # only the recorded tour (13 checks); then python3 ../docs/tools/t
 make lint     # Verilator -Wall
 make synth    # Yosys elaboration
 make area LIB=<path>   # real sky130 area: cells, flip-flops, fit per tile size
-make          # the cocotb tests, from the pins only (7 tests)
+make          # the cocotb tests, from the pins only (8 tests)
 make -C ../fpga/basys3 sim   # the whole Basys 3 board design (7 checks)
 ```
 
