@@ -13,10 +13,14 @@
     {
       "name": "Basys 3 board",
       "steps": [
+        {"step": "bitstream from the open flow", "state": "done",
+         "evidence": {"label": "measured", "version": "v23, 2026-12-12", "command": "make -C fpga/basys3 bit-open", "result": "Yosys + nextpnr-xilinx + prjxray bitstream; clk50 123.89 MHz, PASS at 50 MHz"}},
+        {"step": "board qualification checker", "state": "done",
+         "evidence": {"label": "measured", "version": "v23, 2026-12-12", "command": "make -C test qualify", "result": "tpctl qualify self-test 7/7 and the unmodified checker passing on the RTL through the pins"}},
         {"step": "Vivado bitstream", "state": "todo",
          "next": "make bit in fpga/basys3 on a machine with Vivado"},
         {"step": "running on a real board", "state": "todo",
-         "next": "make prog in fpga/basys3, then drive it from the PC at 115,200 baud"}
+         "next": "load build/open/tiqora_serial_basys3.bit and run python3 sw/tpctl.py -p PORT qualify; it writes qualify_report.md"}
       ]
     },
     {

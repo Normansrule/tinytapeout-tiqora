@@ -39,8 +39,10 @@ From `docs/progress.json` (the same source as the README's progress table). Only
 |---|---|---|---|
 | FPGA simulation | RTL suites on the serial host port | ![done](images/badges/done.svg) | 62 checks and 5 cocotb tests pass; ![measured](images/badges/measured.svg) (main 168fc84, 2026-10-27, `make -C test sim`) |
 | FPGA simulation | whole Basys 3 design in simulation | ![done](images/badges/done.svg) | 7 checks; ![measured](images/badges/measured.svg) (main 168fc84, 2026-10-27, `make -C fpga/basys3 sim`) |
+| Basys 3 board | bitstream from the open flow | ![done](images/badges/done.svg) | Yosys + nextpnr-xilinx + prjxray bitstream; clk50 123.89 MHz, PASS at 50 MHz; ![measured](images/badges/measured.svg) (v23, 2026-12-12, `make -C fpga/basys3 bit-open`) |
+| Basys 3 board | board qualification checker | ![done](images/badges/done.svg) | tpctl qualify self-test 7/7 and the unmodified checker passing on the RTL through the pins; ![measured](images/badges/measured.svg) (v23, 2026-12-12, `make -C test qualify`) |
 | Basys 3 board | Vivado bitstream | ![not started](images/badges/todo.svg) | next: make bit in fpga/basys3 on a machine with Vivado |
-| Basys 3 board | running on a real board | ![not started](images/badges/todo.svg) | next: make prog in fpga/basys3, then drive it from the PC at 115,200 baud |
+| Basys 3 board | running on a real board | ![not started](images/badges/todo.svg) | next: load build/open/tiqora_serial_basys3.bit and run python3 sw/tpctl.py -p PORT qualify; it writes qualify_report.md |
 | Tiny Tapeout GDS and pre-flight | cell area after synthesis, before placement | ![done](images/badges/done.svg) | 21,322 µm², 458 flip-flops: 59% of 1x2, with the cells this design's flow excludes (src/synth_exclude.cells) removed; ![measured](images/badges/measured.svg) (main 168fc84, Yosys 0.33, 2026-10-27, `make -C test area`) |
 | Tiny Tapeout GDS and pre-flight | place and route at 1x2 | ![done](images/badges/done.svg) | clean GDS: DRC 0, LVS 0, antenna 0, 82% utilisation; ![measured](images/badges/measured.svg) (src/ as on main 168fc84, LibreLane 3.0.14, open_pdks 8afc8346, `GitHub run 40624495043: gds and gl_test`) |
 | Tiny Tapeout GDS and pre-flight | Tiny Tapeout pre-flight | ![done](images/badges/done.svg) | pass; ![measured](images/badges/measured.svg) (main 168fc84, `GitHub run 40427835877: precheck`) |

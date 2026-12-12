@@ -43,7 +43,7 @@ COMPILE_ARGS += -g2012
 TOPLEVEL = tb
 COCOTB_TEST_MODULES = test
 
-.PHONY: coverage formal formal-mutants equiv warnings sim lint synth area uart tour clean-sim explorer proto fuzz shared syncref syncdiff audit-mutants tpctl wave targets targets-bench targets-gl blueprint
+.PHONY: coverage formal formal-mutants equiv warnings sim lint synth area uart tour clean-sim explorer proto fuzz shared syncref syncdiff audit-mutants tpctl wave qualify targets targets-bench targets-gl blueprint
 
 sim: uart proto fuzz tpctl tour shared syncref syncdiff docs
 	@echo ""
@@ -247,6 +247,7 @@ syncref:
 # and event word decoders, against a fake chip (no serial port needed).
 tpctl:
 	python3 ../sw/tpctl.py selftest
+	python3 ../sw/tpctl.py qualify-selftest
 
 # The host wave meter and pulse train (tpctl.py measure_wave, pulse_train) on
 # the RTL through the pins, running the real tpctl library: only these three
@@ -258,3 +259,13 @@ wave:
 	@! grep -q "<failure" results.xml && grep -q 'name="test_wave_meter_too_fast"' results.xml \
 	  && grep -q 'name="test_pulse_train"' results.xml \
 	  && echo "WAVE METER TESTS PASSED" || { echo "WAVE METER TESTS FAILED"; exit 1; }
+
+# Board qualification (tpctl.py qualify): the checker against a simulated
+# board, good and broken, then the unmodified checker on the RTL through the
+# pins (cocotb test_board_qualify).
+qualify:
+	python3 ../sw/tpctl.py qualify-selftest
+	@rm -f results.xml
+	$(MAKE) results.xml COCOTB_TEST_FILTER=test_board_qualify
+	@! grep -q "<failure" results.xml && grep -q 'name="test_board_qualify"' results.xml \
+	  && echo "BOARD QUALIFY TESTS PASSED" || { echo "BOARD QUALIFY TESTS FAILED"; exit 1; }

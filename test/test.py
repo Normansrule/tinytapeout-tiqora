@@ -315,3 +315,39 @@ async def test_pulse_train(dut):
     assert [b - a for a, b in zip(rises, rises[1:])] == [period] * 3
     assert widths == [150] * 4, f"widths {widths}"
     assert refused, "a period under min_train_period() must be refused"
+
+
+@cocotb.test()
+async def test_board_qualify(dut):
+    """tpctl's qualify(), unmodified, against the RTL through the pins: the
+    same four steps `tpctl.py qualify` runs on a real board (link, clock,
+    ADJ step, pulse train), with simulation time standing in for the host's
+    clock. Three TRIG0 pulses must appear at the pin."""
+    from cocotb.utils import get_sim_time
+    await reset(dut)
+    rises = []
+
+    async def scope():
+        prev = 0
+        while True:
+            await RisingEdge(dut.clk)
+            await ReadOnly()
+            cur = int(dut.uo_out.value) & 1
+            if cur and not prev:
+                rises.append(1)
+            prev = cur
+    cocotb.start_soon(scope())
+
+    async def _wait(s):
+        await Timer(int(s * 1e9), "ns")
+
+    def run():
+        tp = _host(dut)
+        return tpctl.qualify(tp, seconds=0.002, clock=lambda: get_sim_time("sec"),
+                             sleep=resume(_wait), host_latency=0.0)
+    passed, results = await bridge(run)()
+    for name, ok, detail in results:
+        dut._log.info("%s  %s  (%s)", "PASS" if ok else "FAIL", name, detail)
+    assert passed, [r for r in results if not r[1]]
+    assert len(results) == 4
+    assert len(rises) == 3, f"{len(rises)} TRIG0 pulses"

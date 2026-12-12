@@ -484,6 +484,81 @@ class Tiqora:
 # runs with no hardware and no pyserial
 # ---------------------------------------------------------------------
 
+# ---------------------------------------------------------------------
+# Board qualification: `tpctl.py -p PORT qualify`
+# ---------------------------------------------------------------------
+
+def qualify(tp: "Tiqora", seconds: float = 5.0, tol: float = 0.01,
+            clock=None, sleep=None, host_latency: float = 0.002):
+    """Qualify a chip or board through its serial port alone.
+
+    Returns (passed, results), results a list of (step, ok, detail):
+      link   ping answers with protocol version 1
+      clock  two TIME reads `seconds` apart, timed by this computer's
+             clock: the timebase runs at clock_hz within `tol`
+      step   a +1,000,000-tick ADJ step shows up in the timebase, and
+             a -1,000,000 step puts it back
+      train  three pulses on TRIG0 at twice the link's minimum period:
+             each armed on time, none left armed, the queue never
+             overflowed
+    `clock` and `sleep` default to time.monotonic and time.sleep; the
+    cocotb test passes simulation-time versions.
+    """
+    import time as _t
+    clock = clock or _t.monotonic
+    sleep = sleep or _t.sleep
+    res = []
+    try:
+        v = tp.ping()
+        res.append(("link: ping answers, protocol version 1", v == 1, f"version {v}"))
+    except TiqoraError as e:
+        res.append(("link: ping answers, protocol version 1", False, str(e)))
+        return False, res
+
+    h0 = clock(); t0 = tp.time()
+    sleep(seconds)
+    h1 = clock(); t1 = tp.time()
+    ticks = (t1 - t0) & 0xFFFF_FFFF
+    rate = ticks / (h1 - h0)
+    res.append((f"clock: timebase at {tp.clock_hz / 1e6:g} MHz within {tol * 100:g}%",
+                abs(rate / tp.clock_hz - 1) <= tol,
+                f"{rate / 1e6:.4f} MHz over {h1 - h0:.3f} s ({ticks} ticks)"))
+
+    big = 1_000_000
+    slack = tp.ticks(0.05)               # a read round trip at any sane baud
+    a = tp.time(); tp.step(big); b = tp.time()
+    up = (b - a) & 0xFFFF_FFFF
+    tp.step(-big); c = tp.time()
+    back = (c - b) & 0xFFFF_FFFF         # -big plus a round trip, mod 2^32
+    ok = big <= up < big + slack and ((back + big) & 0xFFFF_FFFF) < slack
+    res.append(("step: ADJ moves the timebase by exactly what was asked", ok,
+                f"+{big} read as +{up}, then -{big} read as {back - (1 << 32) if back >= 1 << 31 else back}"))
+
+    try:
+        period = 2 * tp.min_train_period(host_latency)
+        tp.pulse_train(0, period, 3, width=100, host_latency=host_latency)
+        st = tp.status()
+        ok = st.armed == 0 and not st.overflow and not st.late
+        res.append(("train: 3 pulses on TRIG0, each armed in time", ok, str(st)))
+    except TiqoraError as e:
+        res.append(("train: 3 pulses on TRIG0, each armed in time", False, str(e)))
+    return all(r[1] for r in res), res
+
+
+def write_qualify_report(path, passed, results, port, note=""):
+    import datetime
+    lines = ["# Tiqora-Serial: board qualification", "",
+             f"- Date: {datetime.datetime.now().astimezone().isoformat(timespec='seconds')}",
+             f"- Port: {port}", "- Source: measured on this board by `tpctl.py qualify`"]
+    if note:
+        lines.append(f"- {note}")
+    lines += ["", "| Step | Result | Detail |", "|---|---|---|"]
+    lines += [f"| {n} | {'PASS' if ok else 'FAIL'} | {d} |" for n, ok, d in results]
+    lines += ["", f"**{'QUALIFICATION PASSED' if passed else 'QUALIFICATION FAILED'}**", ""]
+    with open(path, "w") as f:
+        f.write("\n".join(lines))
+
+
 class _FakeChip:
     """Enough of the chip to check the host side end to end."""
 
@@ -522,6 +597,63 @@ class _FakeChip:
         take = bytes(self._out[:n])
         del self._out[:n]
         return take
+
+
+class _FakeBoard(_FakeChip):
+    """_FakeChip whose timebase follows a fake host clock, with knobs to break it."""
+
+    def __init__(self, clk, hz=DEFAULT_CLOCK_HZ, version=1, adj_works=True, overflow=False):
+        super().__init__()
+        self.clk, self.hz, self.version = clk, hz, version
+        self.adj, self.adj_works = 0, adj_works
+        if overflow:
+            self.regs[REG_STAT] |= 1 << 6
+
+    def write(self, data: bytes):
+        self.regs[REG_TIME] = (int(self.clk.t * self.hz) + self.adj) & 0xFFFF_FFFF
+        super().write(data)
+        if self._out[:1] == bytes([RSP_MAGIC]):
+            self._out[1] = self.version
+        if self.writes and self.writes[-1][0] == REG_ADJ and self.adj_works:
+            v = self.writes.pop()[1]
+            self.adj += v - (1 << 32) if v >= 1 << 31 else v
+        self.clk.t += 0.0002                # every exchange costs 0.2 ms
+
+
+class _FakeClock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+    def sleep(self, s):
+        self.t += s
+
+
+def qualify_selftest() -> int:
+    fails = 0
+
+    def case(name, want_pass, step=None, **knobs):
+        nonlocal fails
+        clk = _FakeClock()
+        tp = Tiqora(transport=_FakeBoard(clk, **knobs))
+        ok, res = qualify(tp, 5.0, clock=clk, sleep=clk.sleep)
+        good = ok == want_pass and (step is None or any(not r[1] and r[0].startswith(step) for r in res))
+        fails += not good
+        print(f"  {'ok  ' if good else 'FAIL'}  {name}")
+
+    print("\n=== tpctl qualify self-test (simulated board) ===\n")
+    case("a good board passes", True)
+    case("a wrong protocol version fails the link step", False, "link", version=2)
+    case("an undivided 100 MHz clock fails the clock step", False, "clock", hz=100_000_000)
+    case("a clock 2% fast fails the clock step", False, "clock", hz=51_000_000)
+    case("a clock 0.2% off passes", True, hz=50_100_000)
+    case("an ADJ register that does nothing fails the step step", False, "step", adj_works=False)
+    case("an overflowed queue fails the train step", False, "train", overflow=True)
+    print(f"\n{7 - fails} of 7 cases right")
+    print("QUALIFY SELF-TEST PASSED" if fails == 0 else "QUALIFY SELF-TEST FAILED")
+    return 1 if fails else 0
 
 
 def selftest() -> int:
@@ -673,6 +805,13 @@ def main(argv=None) -> int:
     p.add_argument("channel", type=int); p.add_argument("hz", type=float); p.add_argument("n", type=int)
     p.add_argument("--width", type=int, default=None, help="pulse width in ticks")
     p.add_argument("--latency", type=float, default=0.002, help="link round-trip latency, s")
+    p = sub.add_parser("qualify", help="qualify a board: link, clock, ADJ step, pulse train")
+    p.add_argument("--seconds", type=float, default=5.0, help="clock check duration")
+    p.add_argument("--tol", type=float, default=0.01, help="clock tolerance (0.01 = 1%%)")
+    p.add_argument("--latency", type=float, default=0.002, help="link round-trip latency, s")
+    p.add_argument("--report", default="qualify_report.md")
+    p.add_argument("--bit", help="the bitstream on the board, for the report's hash")
+    sub.add_parser("qualify-selftest", help="the qualify checker against a simulated board")
     p = sub.add_parser("freq", help="measure frequency and duty cycle on a capture pin")
     p.add_argument("channel", type=int); p.add_argument("--periods", type=int, default=8)
     p = sub.add_parser("capture", help="enable capture channels")
@@ -682,6 +821,8 @@ def main(argv=None) -> int:
 
     if a.cmd == "selftest":
         return selftest()
+    if a.cmd == "qualify-selftest":
+        return qualify_selftest()
 
     tp = Tiqora(a.port, a.baud, a.clock)
 
@@ -707,6 +848,18 @@ def main(argv=None) -> int:
         period = int(round(a.clock / a.hz))
         t0 = tp.pulse_train(a.channel, period, a.n, a.width, host_latency=a.latency)
         print(f"{a.n} pulses on trigger {a.channel}, {period} ticks apart, first at tick {t0}")
+    elif a.cmd == "qualify":
+        passed, results = qualify(tp, a.seconds, a.tol, host_latency=a.latency)
+        for n, ok, d in results:
+            print(f"  {'PASS' if ok else 'FAIL'}  {n}  ({d})")
+        note = ""
+        if a.bit:
+            import hashlib
+            note = f"Bitstream: {a.bit} (SHA-256 {hashlib.sha256(open(a.bit, 'rb').read()).hexdigest()})"
+        write_qualify_report(a.report, passed, results, a.port, note)
+        print(f"\nreport: {a.report}")
+        print("QUALIFICATION PASSED" if passed else "QUALIFICATION FAILED")
+        return 0 if passed else 1
     elif a.cmd == "freq":
         w = tp.measure_wave(a.channel, a.periods)
         print(f"pin {a.channel}: {w.frequency(a.clock):.3f} Hz, {w}")

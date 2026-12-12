@@ -110,6 +110,16 @@ MUTANTS = [
      "TRAIN_STEP_BYTES = 6 + 6 + 7 + 6",
      "TRAIN_STEP_BYTES = 6 + 6 + 7",
      "tpctl"),
+    # Board qualification (tpctl.py qualify, make qualify): the checker
+    # against its simulated board, and against the RTL through the pins.
+    ("qualify: the checker accepts any board clock",
+     "sw/tpctl.py", "abs(rate / tp.clock_hz - 1) <= tol,", "True,", "qualify"),
+    ("qualify: the checker accepts any ADJ step",
+     "sw/tpctl.py", "ok = big <= up < big + slack and ((back + big) & 0xFFFF_FFFF) < slack",
+     "ok = True", "qualify"),
+    ("qualify: an ADJ step loses its upper 16 bits (RTL)",
+     "src/sync/sync_timebase.sv", "assign adj_hi0  = now[31:16] + adj_in[31:16];",
+     "assign adj_hi0  = now[31:16];", "qualify"),
 ]
 
 

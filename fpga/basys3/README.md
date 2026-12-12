@@ -38,6 +38,34 @@ python3 ../../sw/tpctl.py --port /dev/ttyUSB1 --help
 Enable a capture channel, press BTNL, and read back its timestamp to the 20 ns tick; fire a
 trigger with `pulse` and watch LED 0. LED 6 (heartbeat) blinks with no host attached at all.
 
+## Qualify your board, in one command
+
+The first real-board run should be the qualification. No Vivado needed:
+
+```bash
+make bit-open            # or take the prebuilt build/open/tiqora_serial_basys3.bit
+openFPGALoader -b basys3 build/open/tiqora_serial_basys3.bit          # or Vivado's hardware manager
+pip install pyserial
+python3 ../../sw/tpctl.py -p /dev/ttyUSB1 qualify --bit build/open/tiqora_serial_basys3.bit   # COM5 etc. on Windows
+```
+
+`tpctl.py qualify` checks four things through the serial port alone, prints PASS or FAIL for each,
+writes `qualify_report.md` (date, port, the bitstream's SHA-256, each verdict) and exits 0 only if
+all pass:
+
+1. **link**: ping answers with protocol version 1
+2. **clock**: two TIME reads 5 s apart, timed by your computer: the timebase runs at 50 MHz within
+   1% (a wrong clock divider or a wrong bitstream fails here)
+3. **step**: an ADJ step of +1,000,000 ticks shows up in the timebase, and -1,000,000 puts it back
+4. **train**: three TRIG0 pulses (LED 0) at twice the link's minimum period, each armed in time,
+   nothing left armed, the queue never overflowed
+
+Before a board: `make -C ../../test qualify` runs the checker against a simulated board, good and
+broken in six ways (7 cases), then the unmodified checker against the RTL through the pins
+(cocotb `test_board_qualify`). `make -C ../../test audit-mutants` breaks it 3 ways and must notice.
+Send `qualify_report.md` back: it is the evidence that turns "nothing has run on a real board"
+into a measured result.
+
 ## Simulation, before you have a board
 
 ```bash
@@ -55,6 +83,10 @@ the README's board animation. It is a simulation: nothing has run on a real boar
 
 ## Status
 
-Verified here: Verilator lint, the board-level simulation, Yosys synthesis for Artix-7, and the
-Tcl scripts' flow (with stand-ins for Vivado's commands). Not yet run: Vivado itself and a real
-board — the first `make bit` and `make prog` are the real test.
+Verified here: Verilator lint, the board-level simulation, Yosys synthesis for Artix-7, the
+Tcl scripts' flow (with stand-ins for Vivado's commands), and `make bit-open` (Yosys,
+nextpnr-xilinx, prjxray), which builds a bitstream and fails unless nextpnr checked the 50 MHz
+clock at 50 MHz; nextpnr ignores the XDC's `create_generated_clock`, so the open flow adds
+`create_clock -period 20` on the `clk50` net. Not yet run: Vivado itself and a real board. The
+first real test is the qualification above: load the bitstream, run `tpctl.py qualify`, and send
+back `qualify_report.md`.
