@@ -123,7 +123,8 @@ Where Tiqora-Serial stands on the way to silicon. Every ✅ and 🔄 below names
 |---|---|---|---|---|
 | **FPGA simulation** | `██████████` 2/2 | RTL suites on the serial host port | ✅ | 62 checks and 5 cocotb tests pass; measured (main 168fc84, 2026-10-27, `make -C test sim`) |
 |  |  | whole Basys 3 design in simulation | ✅ | 7 checks; measured (main 168fc84, 2026-10-27, `make -C fpga/basys3 sim`) |
-| **Basys 3 board** | `█████░░░░░` 2/4 | bitstream from the open flow | ✅ | Yosys + nextpnr-xilinx + prjxray bitstream; clk50 123.89 MHz, PASS at 50 MHz; measured (v23, 2026-12-12, `make -C fpga/basys3 bit-open`) |
+| **Basys 3 board** | `██████░░░░` 3/5 | bitstream from the open flow | ✅ | Yosys + nextpnr-xilinx + prjxray bitstream; clk50 123.89 MHz, PASS at 50 MHz; measured (v23, 2026-12-12, `make -C fpga/basys3 bit-open`) |
+|  |  | bitstream netlist at the board pins | ✅ | 7/7, the board bench on the synthesized netlist (Yosys 0.71); measured (v24, 2026-12-13, `make -C fpga/basys3 netlist`) |
 |  |  | board qualification checker | ✅ | tpctl qualify self-test 7/7 and the unmodified checker passing on the RTL through the pins; measured (v23, 2026-12-12, `make -C test qualify`) |
 |  |  | Vivado bitstream | ⬜ | next: make bit in fpga/basys3 on a machine with Vivado |
 |  |  | running on a real board | ⬜ | next: load build/open/tiqora_serial_basys3.bit and run python3 sw/tpctl.py -p PORT qualify; it writes qualify_report.md |

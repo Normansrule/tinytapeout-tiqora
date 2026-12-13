@@ -5,6 +5,7 @@
 #   make prog        program the board over USB
 #   make resources   Yosys synthesis for Xilinx 7-series: LUT / FF count
 #   make bit-open    bitstream without Vivado: Yosys + nextpnr-xilinx + prjxray (build/open)
+#   make netlist     the same board bench on the bitstream's synthesized netlist, pins only
 SHELL := /bin/bash
 .SHELLFLAGS := -o pipefail -ec    # a failing vvp fails make, even behind | grep
 SRC = ../../src
@@ -12,7 +13,7 @@ RTL = $(SRC)/tp_pkg.sv $(SRC)/sync/sync_timebase.sv $(SRC)/sync/sync_capture.sv 
       $(SRC)/sync/sync_event_fifo.sv $(SRC)/sync/sync_compare.sv $(SRC)/sync/sync_unit.sv \
       $(SRC)/tp_drive.sv $(SRC)/uart/tp_uart_rx.sv $(SRC)/uart/tp_uart_tx.sv $(SRC)/uart/tp_host_uart.sv \
       $(SRC)/tp_sync_soc.sv $(SRC)/tt_um_normansrule_tiqora_serial.sv
-.PHONY: sim record bit prog resources clean bit-open
+.PHONY: sim record bit prog resources clean bit-open netlist
 sim:
 	@rm -f tb_basys3.vvp    # a stale bench must not pass the test -f below
 	@iverilog -g2012 -o tb_basys3.vvp -s tb_basys3 $(RTL) basys3_top.sv tb_basys3.sv 2>&1 | { grep -v 'sorry:' || true; }
@@ -67,3 +68,17 @@ bit-open:
 	@grep -q "PASS at $(CLK50_MHZ) MHz" $(OPEN_DIR)/fmax.txt || { echo "FAIL  clk50 was not checked at $(CLK50_MHZ) MHz"; exit 1; }
 	@sha256sum $(OPEN_DIR)/$(OPEN_BIT) | tee $(OPEN_DIR)/$(OPEN_BIT).sha256
 	@echo "$(OPEN_DIR)/$(OPEN_BIT): open-source flow, not Vivado sign-off"
+
+# The board bench (tb_basys3.sv, pins only) on the netlist the bitstream is
+# placed from: the same Yosys script as bit-open, written out as Verilog and
+# simulated with Yosys's own Xilinx cell models.
+YSHARE = $(shell $(YOSYS)-config --datdir)
+netlist:
+	mkdir -p build/netlist
+	{ echo 'read_verilog -sv -DSYNTHESIS $(abspath $(RTL) basys3_top.sv)'; cat open/map.ys; echo 'write_verilog -noattr netlist.v'; } > build/netlist/sim.ys
+	cd build/netlist && $(YOSYS) -q -l synth.log sim.ys > /dev/null
+	@rm -f build/netlist/gls.vvp
+	iverilog -g2012 -o build/netlist/gls.vvp -s tb_basys3 tb_basys3.sv build/netlist/netlist.v \
+	    $(YSHARE)/xilinx/cells_sim.v $(YSHARE)/xilinx/cells_xtra.v 2>&1 | { grep -v 'sorry:\|warning' || true; }
+	@test -f build/netlist/gls.vvp
+	vvp -n build/netlist/gls.vvp | grep -v "^VCD"

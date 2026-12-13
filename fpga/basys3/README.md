@@ -77,6 +77,11 @@ ping (`5A 01`), two TIME reads that advance, a CFG write, a BTNL press read back
 channel-3 rising event timestamped after those reads, and a PULSE seen on LED 0. **7 of 7 pass.**
 `make resources` estimates about 520 LUTs (2.5%) and 420 flip-flops (1%) of the XC7A35T.
 
+`make netlist` runs the same bench, unchanged, on the netlist the bitstream is placed from (the
+`bit-open` Yosys script written out as Verilog, simulated with Yosys's Xilinx cell models): 7 of 7
+pass (v24). The bench touches only the board pins, so it can run on both. A broken host port (the
+register address taken from the wrong nibble) fails it at 2 checks.
+
 `make record` runs the same session with `rec_basys3.sv` beside the bench, which writes what the
 board shows to `docs/fpga/basys3_demo.rec`; `python3 docs/tools/fpga_media.py` turns that into
 the README's board animation. It is a simulation: nothing has run on a real board.
