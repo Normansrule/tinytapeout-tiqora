@@ -120,6 +120,11 @@ MUTANTS = [
     ("qualify: an ADJ step loses its upper 16 bits (RTL)",
      "src/sync/sync_timebase.sv", "assign adj_hi0  = now[31:16] + adj_in[31:16];",
      "assign adj_hi0  = now[31:16];", "qualify"),
+    ("qualify: a failed clock step gives no likely cause",
+     "sw/tpctl.py", '''    "clock": "the chip is not clocked at --clock''', '''    "clock_": "the chip is not clocked at --clock''', "qualify"),
+    ("qualify: the likely cause names the last failure, not the first",
+     "sw/tpctl.py", "    for name, ok, _ in results:\n        if not ok:",
+     "    for name, ok, _ in reversed(results):\n        if not ok:", "qualify"),
 ]
 
 

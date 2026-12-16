@@ -488,6 +488,30 @@ class Tiqora:
 # Board qualification: `tpctl.py -p PORT qualify`
 # ---------------------------------------------------------------------
 
+# The steps, in the order they run, and the likely cause when one fails: bring-up
+# climbs them bottom up, so the first failure is the one to chase.
+QUALIFY_STEPS = ("link", "clock", "step", "train")
+QUALIFY_HINTS = {
+    "link":  "no reply or a wrong one: check the TX/RX pins are not swapped, the baud rate "
+             "(115,200 at 50 MHz), that this project is selected, and that reset was released",
+    "clock": "the chip is not clocked at --clock: check the clock source and divider; a wrong "
+             "clock also shifts the baud rate, so the link may work only by luck",
+    "step":  "the timebase ignores ADJ: check the register map and protocol version of the "
+             "loaded design",
+    "train": "a trigger was armed too late or the queue overflowed: raise --latency to the "
+             "link's real round trip (USB adapters add milliseconds)",
+}
+
+
+def likely_cause(results):
+    """(step, hint) for the first failed qualify step, or None if every step passed."""
+    for name, ok, _ in results:
+        if not ok:
+            step = name.split(":")[0]
+            return step, QUALIFY_HINTS.get(step, "")
+    return None
+
+
 def qualify(tp: "Tiqora", seconds: float = 5.0, tol: float = 0.01,
             clock=None, sleep=None, host_latency: float = 0.002):
     """Qualify a chip or board through its serial port alone.
@@ -554,6 +578,9 @@ def write_qualify_report(path, passed, results, port, note=""):
         lines.append(f"- {note}")
     lines += ["", "| Step | Result | Detail |", "|---|---|---|"]
     lines += [f"| {n} | {'PASS' if ok else 'FAIL'} | {d} |" for n, ok, d in results]
+    cause = likely_cause(results)
+    if cause:
+        lines += ["", f"Likely cause ({cause[0]} failed first): {cause[1]}"]
     lines += ["", f"**{'QUALIFICATION PASSED' if passed else 'QUALIFICATION FAILED'}**", ""]
     with open(path, "w") as f:
         f.write("\n".join(lines))
@@ -639,7 +666,9 @@ def qualify_selftest() -> int:
         clk = _FakeClock()
         tp = Tiqora(transport=_FakeBoard(clk, **knobs))
         ok, res = qualify(tp, 5.0, clock=clk, sleep=clk.sleep)
-        good = ok == want_pass and (step is None or any(not r[1] and r[0].startswith(step) for r in res))
+        cause = likely_cause(res)
+        good = (ok == want_pass and (step is None or any(not r[1] and r[0].startswith(step) for r in res))
+                and (cause is None if want_pass else cause is not None and cause[0] == step and cause[1]))
         fails += not good
         print(f"  {'ok  ' if good else 'FAIL'}  {name}")
 
@@ -651,7 +680,15 @@ def qualify_selftest() -> int:
     case("a clock 0.2% off passes", True, hz=50_100_000)
     case("an ADJ register that does nothing fails the step step", False, "step", adj_works=False)
     case("an overflowed queue fails the train step", False, "train", overflow=True)
-    print(f"\n{7 - fails} of 7 cases right")
+    case("a wrong clock and an overflowed queue: the clock step is the likely cause", False, "clock",
+         hz=100_000_000, overflow=True)
+    # every step the checker runs has a hint, and runs in QUALIFY_STEPS order
+    clk = _FakeClock()
+    names = [r[0].split(":")[0] for r in qualify(Tiqora(transport=_FakeBoard(clk)), 5.0, clock=clk, sleep=clk.sleep)[1]]
+    good = names == list(QUALIFY_STEPS) and all(QUALIFY_HINTS.get(n) for n in names)
+    fails += not good
+    print(f"  {'ok  ' if good else 'FAIL'}  the steps run in QUALIFY_STEPS order, each with a hint ({', '.join(names)})")
+    print(f"\n{9 - fails} of 9 cases right")
     print("QUALIFY SELF-TEST PASSED" if fails == 0 else "QUALIFY SELF-TEST FAILED")
     return 1 if fails else 0
 
@@ -852,6 +889,9 @@ def main(argv=None) -> int:
         passed, results = qualify(tp, a.seconds, a.tol, host_latency=a.latency)
         for n, ok, d in results:
             print(f"  {'PASS' if ok else 'FAIL'}  {n}  ({d})")
+        cause = likely_cause(results)
+        if cause:
+            print(f"\nlikely cause ({cause[0]} failed first): {cause[1]}")
         note = ""
         if a.bit:
             import hashlib

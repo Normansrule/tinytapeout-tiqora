@@ -43,7 +43,7 @@ COMPILE_ARGS += -g2012
 TOPLEVEL = tb
 COCOTB_TEST_MODULES = test
 
-.PHONY: coverage formal formal-mutants equiv warnings sim lint synth area uart tour clean-sim explorer proto fuzz shared syncref syncdiff audit-mutants tpctl wave qualify targets targets-bench targets-gl blueprint
+.PHONY: coverage formal formal-mutants equiv warnings sim lint synth area uart tour clean-sim explorer proto fuzz shared syncref syncdiff audit-mutants tpctl wave qualify targets targets-bench targets-gl blueprint review
 
 sim: uart proto fuzz tpctl tour shared syncref syncdiff docs
 	@echo ""
@@ -156,6 +156,8 @@ docs:
 	cd .. && python3 docs/tools/routed_map.py --mutants
 	cd .. && python3 docs/tools/blueprint.py --check
 	cd .. && python3 docs/tools/blueprint.py --mutants
+	cd .. && python3 docs/tools/review.py --check
+	cd .. && python3 docs/tools/review.py --mutants
 	cd .. && python3 docs/tools/spectrum.py --check
 	cd .. && python3 docs/tools/hero.py --check
 	cd .. && python3 docs/tools/hero.py --mutants
@@ -175,6 +177,14 @@ blueprint:
 	cd .. && python3 docs/tools/blueprint.py --check
 	cd .. && python3 docs/tools/blueprint.py --mutants
 	cd .. && node docs/tools/blueprint_page_test.js "$$PWD/docs/site/blueprint.html"
+
+# The design-review deck (docs/site/review.html, from docs/review.json): its
+# claims checked against their sources, mutants, and the deck in a real browser
+# (needs node and playwright; a missing one fails, it is not skipped).
+review:
+	cd .. && python3 docs/tools/review.py --check
+	cd .. && python3 docs/tools/review.py --mutants
+	cd .. && node docs/tools/review_page_test.js "$$PWD/docs/site/review.html"
 
 # the explorer site: atlas against the RTL (needs Yosys), tours against a fresh
 # simulation, then the site itself

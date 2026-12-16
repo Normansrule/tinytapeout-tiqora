@@ -18,7 +18,7 @@
         {"step": "bitstream netlist at the board pins", "state": "done",
          "evidence": {"label": "measured", "version": "v24, 2026-12-13", "command": "make -C fpga/basys3 netlist", "result": "7/7, the board bench on the synthesized netlist (Yosys 0.71)"}},
         {"step": "board qualification checker", "state": "done",
-         "evidence": {"label": "measured", "version": "v23, 2026-12-12", "command": "make -C test qualify", "result": "tpctl qualify self-test 7/7 and the unmodified checker passing on the RTL through the pins"}},
+         "evidence": {"label": "measured", "version": "v25, 2026-12-16", "command": "make -C test qualify", "result": "tpctl qualify self-test 9/9, each failure naming its likely cause, and the unmodified checker passing on the RTL through the pins"}},
         {"step": "Vivado bitstream", "state": "todo",
          "next": "make bit in fpga/basys3 on a machine with Vivado"},
         {"step": "running on a real board", "state": "todo",

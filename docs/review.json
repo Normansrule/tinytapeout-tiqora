@@ -1,0 +1,250 @@
+{
+ "chip": "Tiqora-Serial",
+ "review_name": "Design review: tape-out, bring-up, FPGA",
+ "description": "Tiqora-Serial's design review as slides: motivation, features, pin-out, registers, area, timing, the tape-out flow, physical design, manufacturing, the FPGA flow, the bring-up ladder, the bench, status and risks. Generated from the repository's own data.",
+ "slides": [
+  {
+   "type": "cover",
+   "kicker": "Design review · tape-out · bring-up · FPGA",
+   "headline": "Exact-tick triggers and timestamps for any computer with a USB port.",
+   "image": "docs/images/routed.jpg",
+   "image_alt": "Tiqora-Serial's routed layout: every metal wire of the chip, from the GDS run",
+   "stats": [
+    {"big": "1x2", "hue": "pins", "progress": "Tiny Tapeout GDS and pre-flight / place and route at 1x2", "text": "tiles; DRC, LVS and antenna clean"},
+    {"big": "+4.68 ns", "hue": "timing", "progress": "sky130 timing / signoff timing after routing", "text": "setup slack at the slowest corner, after routing"},
+    {"big": "62", "hue": "compute", "progress": "FPGA simulation / RTL suites on the serial host port", "text": "checks at the pins, plus the cocotb tests"},
+    {"big": "123.89 MHz", "hue": "interface", "progress": "Basys 3 board / bitstream from the open flow", "text": "nextpnr limit of the Basys 3 open-flow bitstream"}
+   ]
+  },
+  {
+   "type": "chain",
+   "eyebrow": "Motivation",
+   "hue": "evidence",
+   "title": "Why tape this chip out",
+   "lede": "Use case, requirements, experiment, implementation: the order a tape-out course asks for before any RTL.",
+   "links": [
+    {"head": "Use case", "hue": "timing", "text": "A laptop script that must fire a camera, a laser or a robot joint on an exact tick, and stamp every sensor edge, without writing any firmware."},
+    {"head": "Requirements", "hue": "interface", "text": "Nothing but a serial port on the host side: deadlines that reach the pin on the written tick, edges stamped to the tick, a queue the host drains at its own pace."},
+    {"head": "Experiment", "hue": "evidence", "text": "The timing unit Tiqora shares, alone on real sky130 silicon and real pads, driven from the slowest, least predictable link there is: USB serial."},
+    {"head": "Implementation", "hue": "compute", "datasheet": "Features / No CPU and no external memory", "text": "No CPU and no memory: a UART command decoder in front of the timing unit, a host library and a command-line tool."}
+   ],
+   "note": "The host's latency never reaches the pin: the chip fires on the written tick, however late the command arrived before it."
+  },
+  {
+   "type": "points",
+   "eyebrow": "Features",
+   "hue": "compute",
+   "title": "What the chip does",
+   "columns": 2,
+   "items": [
+    {"head": "Serial port", "hue": "interface", "datasheet": "Features / Serial port at"},
+    {"head": "Exact-tick outputs", "hue": "timing", "datasheet": "Timing characteristics / A deadline written over serial"},
+    {"head": "Timestamped inputs", "hue": "timing", "datasheet": "Timing characteristics / Two edges in the same clock"},
+    {"head": "Coherent reads", "hue": "memory", "datasheet": "Timing characteristics / The four bytes of a read reply"},
+    {"head": "Rate trim", "hue": "control", "datasheet": "Timing characteristics / Rate trim"},
+    {"head": "Host tool", "hue": "evidence", "datasheet": "Features / Host tool and library"}
+   ]
+  },
+  {
+   "type": "pins",
+   "eyebrow": "Pin-out",
+   "hue": "pins",
+   "title": "Every pin, and what it carries",
+   "lede": "Eight capture inputs, three triggers, the serial pins Tiny Tapeout recommends, and the event queue mirrored on the bidirectional pins for a logic analyser.",
+   "hues": {"RX|TX|ACT": "interface", "TRIG|CAP": "timing", "EVT|OVF|EVCH|EVED|EVQ|EVTP": "memory", "HB": "control"}
+  },
+  {
+   "type": "figure",
+   "eyebrow": "Architecture",
+   "hue": "interface",
+   "title": "Inside the chip",
+   "image": "docs/images/blueprint.svg",
+   "alt": "Tiqora-Serial drawn as a blueprint: every block with its area and flip-flops, every bus with its width",
+   "caption": "Drawn by `docs/tools/blueprint.py` from the atlas. The serial port is the only master: every register access is a command from the host.",
+   "items": [
+    {"hue": "interface", "datasheet": "Features / Ping answers"},
+    {"hue": "memory", "datasheet": "Known limitations / The event queue holds"},
+    {"hue": "timing", "datasheet": "Known limitations / Event timestamps carry"}
+   ]
+  },
+  {
+   "type": "table",
+   "eyebrow": "Register map",
+   "hue": "memory",
+   "title": "What the host can reach",
+   "lede": "Every command names one register. Reads come back as four bytes, least significant first; writes commit only when all six bytes have arrived.",
+   "head": ["address", "register", "what it does"],
+   "rows": [
+    {"hue": "timing", "cells": ["`0`", "TIME", "read the 32-bit timebase"], "label": "design", "verify": [{"file": "sw/tpctl.py", "pattern": "REG_TIME  = 0    # R   32-bit timebase"}]},
+    {"hue": "memory", "cells": ["`1`", "EVENT", "the oldest queued event; reading pops it"], "label": "design", "verify": [{"file": "sw/tpctl.py", "pattern": "REG_EVENT = 1    # R   oldest queued event; reading POPS it"}]},
+    {"hue": "control", "cells": ["`2`", "STAT", "the status word"], "label": "design", "verify": [{"file": "sw/tpctl.py", "pattern": "REG_STAT  = 2    # R   status word"}]},
+    {"hue": "timing", "cells": ["`3`", "CFG", "capture enable and edge selection"], "label": "design", "verify": [{"file": "sw/tpctl.py", "pattern": "REG_CFG   = 3    # W   capture enable and edge selection"}]},
+    {"hue": "timing", "cells": ["`4`, `5`", "CMP0, CMP1", "arm trigger 0 or 1 at a timebase value"], "label": "design", "verify": [{"file": "sw/tpctl.py", "pattern": "REG_CMP0  = 4    # W   arm trigger 0 at this timebase value"}, {"file": "sw/tpctl.py", "pattern": "REG_CMP1  = 5    # W   arm trigger 1 at this timebase value"}]},
+    {"hue": "timing", "cells": ["`7`", "PW", "trigger pulse width, in ticks"], "label": "design", "verify": [{"file": "sw/tpctl.py", "pattern": "REG_PW    = 7    # W   trigger pulse width, in ticks"}]},
+    {"hue": "control", "cells": ["`8`, `9`", "ADJ, RATE", "step the timebase; trim its rate"], "label": "design", "verify": [{"file": "sw/tpctl.py", "pattern": "REG_ADJ   = 8    # W   step the timebase by a signed amount"}, {"file": "sw/tpctl.py", "pattern": "REG_RATE  = 9    # W   fractional rate trim"}]},
+    {"hue": "timing", "cells": ["`10`", "PULSE", "fire trigger channels now"], "label": "design", "verify": [{"file": "sw/tpctl.py", "pattern": "REG_PULSE = 10   # W   fire trigger channels now"}]}
+   ]
+  },
+  {
+   "type": "area",
+   "eyebrow": "Area analysis",
+   "hue": "memory",
+   "title": "Where the area goes",
+   "lede": "The total first, then every block with everything inside it, biggest first, then a look inside the biggest. Colours are the atlas categories used across the site.",
+   "note": "Summed cell area from synthesis with the sky130 typical-corner library, before placement: the routed die adds buffers, fill and wiring space."
+  },
+  {
+   "type": "points",
+   "eyebrow": "Performance",
+   "hue": "timing",
+   "title": "Timing and speed",
+   "lede": "Signoff slack, headroom and the timing a host sees at the pins, each with how it was obtained.",
+   "columns": 2,
+   "items": [
+    {"head": "Signoff timing", "hue": "timing", "progress": "sky130 timing / signoff timing after routing", "text": "Setup timing after routing at every corner, from the GitHub hardening run"},
+    {"head": "Headroom", "hue": "control", "datasheet": "Timing characteristics / Highest clock with setup timing met"},
+    {"head": "Late deadlines", "hue": "timing", "datasheet": "Timing characteristics / A deadline already in the past"},
+    {"head": "Frequency from the host", "hue": "evidence", "datasheet": "Timing characteristics / Frequency and duty cycle from the host"}
+   ]
+  },
+  {
+   "type": "flow",
+   "eyebrow": "Tape-out flow",
+   "hue": "evidence",
+   "title": "From RTL to GDS, step by step",
+   "lede": "The flow a tape-out class walks, from RTL to a shuttle. Each step shows where Tiqora-Serial stands and what proves it.",
+   "columns": 4,
+   "stages": [
+    {"name": "Spec and RTL", "hue": "interface", "state": "process", "text": "The datasheet and pin-out are generated from the RTL and the host tool, so the spec cannot drift."},
+    {"name": "RTL simulation", "hue": "compute", "progress": "FPGA simulation / RTL suites on the serial host port", "text": "Directed, protocol and fuzz suites at the pins"},
+    {"name": "Synthesis", "hue": "memory", "progress": "Tiny Tapeout GDS and pre-flight / cell area after synthesis, before placement", "text": "Yosys on the real cell library"},
+    {"name": "Place and route", "hue": "pins", "progress": "Tiny Tapeout GDS and pre-flight / place and route at 1x2", "text": "LibreLane, at the submitted size"},
+    {"name": "Signoff timing", "hue": "timing", "progress": "sky130 timing / signoff timing after routing", "text": "Every corner, after routing"},
+    {"name": "Pre-flight", "hue": "pins", "progress": "Tiny Tapeout GDS and pre-flight / Tiny Tapeout pre-flight", "text": "Tiny Tapeout's own checks"},
+    {"name": "Tape-out", "hue": "control", "progress": "Silicon / shuttle submission", "text": "GDS to a shuttle"},
+    {"name": "First silicon", "hue": "control", "progress": "Silicon / first chip tested", "text": "The bring-up ladder, from a laptop"}
+   ],
+   "notes": [
+    {"head": "Formal.", "hue": "evidence", "datasheet": "Features / Formal proofs"},
+    {"head": "Shared and identical.", "hue": "evidence", "text": "The timing unit's files are byte-identical with Tiqora's, so a proof or a fix in one chip holds in both.", "label": "design", "verify": [{"file": "test/Makefile", "pattern": "^shared:"}]}
+   ]
+  },
+  {
+   "type": "figure",
+   "eyebrow": "Physical design",
+   "hue": "pins",
+   "title": "The routed layout",
+   "image": "docs/images/routed.jpg",
+   "alt": "Tiqora-Serial's routed layout: metal layers of the whole tile",
+   "caption": "Every wire of the routed design, rendered from the GDS by `docs/tools/routed_render.py`. Bright areas are the densest routing.",
+   "items": [
+    {"hue": "pins", "progress": "Tiny Tapeout GDS and pre-flight / place and route at 1x2", "text": "Placed and routed at the submitted size"},
+    {"hue": "timing", "progress": "sky130 timing / signoff timing after routing", "text": "Signoff timing per corner"},
+    {"hue": "memory", "progress": "Tiny Tapeout GDS and pre-flight / cell area after synthesis, before placement", "text": "Cell area before placement"}
+   ]
+  },
+  {
+   "type": "figure",
+   "eyebrow": "Manufacturing",
+   "hue": "control",
+   "title": "What happens after tape-out",
+   "image": "docs/images/board_to_silicon.svg",
+   "alt": "From the board to the silicon: demo board, carrier board, shared die, this project's tiles",
+   "caption": "The GDS becomes masks on a shared shuttle; the wafer is diced, the die packaged, and the package arrives on a carrier board for the demo board.",
+   "items": [
+    {"hue": "control", "text": "The GDS joins every other project of the shuttle on one die, behind a multiplexer: the mask set is shared, so each project is a small part of one reticle."},
+    {"hue": "pins", "text": "The die comes back packaged on a carrier board that plugs into the demo board, whose microcontroller bridges the chip's serial pins to USB."},
+    {"hue": "evidence", "progress": "Silicon / shuttle submission", "text": "Where Tiqora-Serial is now"}
+   ]
+  },
+  {
+   "type": "flow",
+   "eyebrow": "FPGA flow",
+   "hue": "interface",
+   "title": "The same RTL on a Basys 3, before the chip exists",
+   "lede": "An FPGA proves the logic and gives a board to bring up against: a harness wraps the unchanged Tiny Tapeout top with the board's clock, USB serial bridge and Pmod pins.",
+   "columns": 3,
+   "stages": [
+    {"name": "Harness", "hue": "interface", "state": "process", "text": "The board top instantiates the unchanged Tiny Tapeout module, as an FPGA shell wraps a chip config.", "label": "design", "verify": [{"file": "fpga/basys3/basys3_top.sv", "pattern": "tt_um_normansrule_tiqora_serial u_chip \\("}]},
+    {"name": "Board in simulation", "hue": "compute", "progress": "FPGA simulation / whole Basys 3 design in simulation", "text": "The whole board top, driven like a PC drives it"},
+    {"name": "Synthesize, place, route", "hue": "memory", "progress": "Basys 3 board / bitstream from the open flow", "text": "Yosys, nextpnr-xilinx, prjxray"},
+    {"name": "Netlist at the pins", "hue": "evidence", "progress": "Basys 3 board / bitstream netlist at the board pins", "text": "The board bench on the synthesized netlist"},
+    {"name": "Vivado bitstream", "hue": "control", "progress": "Basys 3 board / Vivado bitstream", "text": "The vendor flow"},
+    {"name": "On the board", "hue": "control", "progress": "Basys 3 board / running on a real board", "text": "tpctl qualify on a real Basys 3"}
+   ],
+   "notes": [
+    {"head": "Constraints.", "hue": "timing", "text": "The board oscillator is constrained as the input clock and the chip clock as a generated clock from the divider, so timing is checked at the chip's real rate.", "label": "design", "verify": [{"file": "fpga/basys3/basys3.xdc", "pattern": "create_clock -period 10.000 -name sys_clk \\[get_ports clk\\]"}, {"file": "fpga/basys3/basys3.xdc", "pattern": "create_generated_clock -name clk50"}]},
+    {"head": "Resources.", "hue": "memory", "text": "About 520 LUTs (2.5%) and 420 flip-flops (1%) of the XC7A35T.", "label": "estimate", "basis": "Yosys synth_xilinx (make -C fpga/basys3 resources), fpga/basys3/README.md; Vivado's report is final"},
+    {"head": "Why an FPGA.", "hue": "interface", "text": "The board's own USB serial bridge stands in for the demo board's, so the host tool and its qualification run against real hardware before silicon arrives."}
+   ]
+  },
+  {
+   "type": "ladder",
+   "eyebrow": "Bring-up plan",
+   "hue": "evidence",
+   "title": "The bring-up ladder",
+   "lede": "One command from any computer climbs from a reply to exact-tick pulses, and names the likely cause of the first step that fails. The host's own clock is the only instrument.",
+   "source": {"file": "sw/tpctl.py", "rungs": "QUALIFY_STEPS = \\(([^)]*)\\)"},
+   "rungs": [
+    {"rung": "link", "hue": "interface", "observe": "Ping: the chip answers with its magic byte and protocol version.", "pass": "Version 1. Proves power, reset, project select, both serial pins and the baud rate.", "verify": [{"file": "sw/tpctl.py", "pattern": "protocol version 1\", v == 1"}]},
+    {"rung": "clock", "hue": "timing", "observe": "Two TIME reads some seconds apart, timed by the computer's clock.", "pass": "The timebase runs at the expected clock, within 1%.", "verify": [{"file": "sw/tpctl.py", "pattern": "tol: float = 0.01"}]},
+    {"rung": "step", "hue": "control", "observe": "An ADJ step forward, then back, read in the timebase.", "pass": "The timebase moves by exactly the step. Proves writes reach the timing unit."},
+    {"rung": "train", "hue": "timing", "observe": "A pulse train on TRIG0, each pulse armed ahead of its tick over the link.", "pass": "None left armed, the queue never overflowed. Proves deadlines over a real link."}
+   ],
+   "run": ["pip install pyserial", "python3 sw/tpctl.py -p /dev/ttyACM0 qualify"],
+   "proof": [
+    {"text": "The checker against a simulated board, good and broken: each fault fails its own step and names that step's likely cause, also when two faults fail two steps.", "label": "measured", "version": "v25, 2026-12-16", "command": "make -C test qualify", "verify": [{"file": "sw/tpctl.py", "pattern": "a wrong clock and an overflowed queue: the clock step is the likely cause"}, {"file": "test/Makefile", "pattern": "^qualify:"}]},
+    {"text": "The unmodified checker against the RTL through the pins, in cocotb.", "label": "measured", "version": "v25, 2026-12-16", "command": "make -C test qualify", "verify": [{"file": "test/Makefile", "pattern": "COCOTB_TEST_FILTER=test_board_qualify"}]}
+   ]
+  },
+  {
+   "type": "figure",
+   "eyebrow": "The bench",
+   "hue": "pins",
+   "title": "Everything the chip connects to",
+   "image": "docs/images/connections.svg",
+   "alt": "Every pin of Tiqora-Serial and what it connects to",
+   "caption": "No custom PCB is needed: Tiny Tapeout's demo board is the bring-up board.",
+   "items": [
+    {"hue": "pins", "text": "A Tiny Tapeout demo board and a USB-C cable: its microcontroller bridges the chip's serial pins to the computer", "label": "design", "verify": [{"file": "docs/HOOKUP.md", "pattern": "the board's onboard RP2040 bridges the chip's serial pins to your\\ncomputer"}]},
+    {"hue": "control", "text": "Or a USB-UART adapter at 3.3 V on the Tiny Tapeout UART pins, never 5 V", "label": "design", "verify": [{"file": "docs/HOOKUP.md", "pattern": "All Tiny Tapeout I/O is 3.3 V"}]},
+    {"hue": "timing", "text": "Optional: a logic analyser on TRIG0 and the event pins to see deadlines and captures at the pin"}
+   ]
+  },
+  {
+   "type": "status",
+   "eyebrow": "Status",
+   "hue": "memory",
+   "title": "Where every milestone stands",
+   "lede": "The same tracker as the README, generated from one file. A step counts as done only with the version and the command that measured it."
+  },
+  {
+   "type": "risks",
+   "eyebrow": "Risks",
+   "hue": "control",
+   "title": "Open risks and what covers them",
+   "risks": [
+    {"risk": "A cut command", "hue": "interface", "datasheet": "Known limitations / No frame timeout", "text": "A command cut short completes with the next command's bytes: the host tool always sends whole frames and checks every reply."},
+    {"risk": "Timing margin at the slow corner", "hue": "timing", "progress": "sky130 timing / signoff timing after routing", "text": "Signoff timing is met at every corner after routing."},
+    {"risk": "Events lost to a slow host", "hue": "memory", "datasheet": "Known limitations / The event queue holds", "text": "The queue is short; the sticky OVF flag and pin say when an event was dropped."},
+    {"risk": "A clock or baud mismatch on the bench", "hue": "control", "text": "The qualification's clock step measures the clock against the computer's and names the likely cause.", "label": "measured", "version": "v25, 2026-12-16", "command": "make -C test qualify", "verify": [{"file": "sw/tpctl.py", "pattern": "case\\(\"a clock 2% fast fails the clock step\""}]},
+    {"risk": "Never run on a board", "hue": "control", "progress": "Basys 3 board / running on a real board", "text": "The FPGA board step is ready to run"}
+   ]
+  },
+  {
+   "type": "closing",
+   "eyebrow": "Reproduce it",
+   "hue": "evidence",
+   "title": "Every slide, one command away",
+   "line": "Nothing in this deck is typed twice: re-run the commands and the evidence changes with the design.",
+   "commands": [
+    {"cmd": "make -C test sim", "what": "every simulation suite"},
+    {"cmd": "make -C test qualify", "what": "the bring-up ladder, simulated and against the RTL at the pins"},
+    {"cmd": "make -C fpga/basys3 sim", "what": "the whole Basys 3 design, driven like a PC drives it"},
+    {"cmd": "make -C test docs", "what": "regenerate and check every page, this deck included"},
+    {"cmd": "python3 docs/tools/review.py --mutants", "what": "break a source or a slide; the deck's check must fail"}
+   ],
+   "foot": "Generated by `docs/tools/review.py` from `docs/review.json`, `docs/progress.json`, `docs/datasheet.json`, the chip atlas and `info.yaml`."
+  }
+ ]
+}
