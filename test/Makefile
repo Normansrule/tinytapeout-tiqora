@@ -158,6 +158,8 @@ docs:
 	cd .. && python3 docs/tools/blueprint.py --mutants
 	cd .. && python3 docs/tools/review.py --check
 	cd .. && python3 docs/tools/review.py --mutants
+	cd .. && python3 docs/tools/vplan.py --check
+	cd .. && python3 docs/tools/vplan.py --mutants
 	cd .. && python3 docs/tools/spectrum.py --check
 	cd .. && python3 docs/tools/hero.py --check
 	cd .. && python3 docs/tools/hero.py --mutants

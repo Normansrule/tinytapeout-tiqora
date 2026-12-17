@@ -1,0 +1,52 @@
+{
+ "title": "Tiqora-Serial verification plan",
+ "intro": "Every feature of the chip, against every way it is checked before and after tape-out. Each name in a cell is a real make target, proof, cocotb test or bring-up step, looked up by `docs/tools/vplan.py --check`; an empty cell is a named gap. Simulation runs on every `make` and `make sim`, formal and equivalence on their own targets, gate level in Tiny Tapeout's gl_test job; FPGA runs on the Basys 3 netlist and, when one is at hand, the board; bring-up steps run on the first chip, which does not exist yet.",
+ "methods": [
+  {"key": "sim", "name": "simulation", "kind": "make", "makefile": "test/Makefile", "within": "sim", "cocotb": "test/test.py", "run": "make -C test sim; make -C test",
+   "how": "a prerequisite of `make sim` (a self-checking testbench or a host-tool test), or a cocotb test that `make` runs on the RTL at the pins, through the real tpctl library."},
+  {"key": "formal", "name": "formal", "kind": "formal", "script": "syn/formal/run.sh", "makefile": "test/Makefile", "run": "make -C test formal equiv",
+   "how": "a module proved by `syn/formal/run.sh` (bounded check from reset, then k-induction, for every reachable state), or a hand-optimised block proved equivalent to its plain form by Yosys."},
+  {"key": "gl", "name": "gate level", "kind": "cocotb", "file": "test/test.py", "skip": "skip=GL", "run": "make -C test GATES=yes (Tiny Tapeout gl_test)",
+   "how": "a cocotb test that also runs on the hardened Sky130 netlist in Tiny Tapeout's gl_test job; tests that read internal signals are skipped there and cannot be listed."},
+  {"key": "fpga", "name": "FPGA", "kind": "make", "makefile": "fpga/basys3/Makefile", "run": "make -C fpga/basys3 sim netlist",
+   "how": "the Basys 3 board bench (pins only: USB serial, buttons, LEDs) on the RTL, or on the open-flow netlist the bitstream is placed from."},
+  {"key": "silicon", "name": "bring-up", "kind": "rung", "file": "sw/tpctl.py", "pattern": "QUALIFY_STEPS = \\(([^)]*)\\)", "run": "tpctl.py qualify",
+   "how": "a step of `tpctl.py qualify`, which any computer runs on the first chip over USB serial. Rehearsed against the RTL by the cocotb test test_board_qualify; nothing here is a silicon result."}
+ ],
+ "mutants": [
+  {"file": "test/audit_mutants.py", "pattern": "\"([a-z0-9-]+)\"\\),\\s*$", "method": "sim",
+   "rename": {"qualify": "cocotb:test_board_qualify", "wave": "cocotb:test_wave_meter"}},
+  {"file": "syn/formal/mutants.py", "pattern": "^ \\(\"[^\"]*\", \"(?:\\.\\./core/)?(\\w+)\\.sv\"", "method": "formal", "exists": "src/*/{}.sv"}
+ ],
+ "features": [
+  {"name": "Serial host protocol", "hue": "interface",
+   "what": "Framed commands at the recommended serial pins: every command, every reply byte, bad frames refused, any computer as host.",
+   "cells": {"sim": ["uart", "proto", "fuzz", "tpctl", "cocotb:test_ping", "cocotb:test_bad_command_nak", "cocotb:test_board_qualify"],
+             "gl": ["test_ping", "test_bad_command_nak", "test_board_qualify"], "fpga": ["sim", "netlist"], "silicon": ["link"]},
+   "gaps": {"formal": "framing and command decoding are checked against Python models and a fuzzer, not proved"}},
+  {"name": "Triggers on the exact tick", "hue": "timing",
+   "what": "A deadline drives its pin on the tick it names, as single pulses and as pulse trains, across the wrap.",
+   "cells": {"sim": ["cocotb:test_trigger_lands_on_exact_tick", "cocotb:test_pulse_train"], "formal": ["sync_compare", "equiv:compare", "equiv:unit_select"],
+             "gl": ["test_pulse_train"], "fpga": ["sim", "netlist"], "silicon": ["step", "train"]}},
+  {"name": "Timestamped input capture", "hue": "evidence",
+   "what": "Pin edges are synchronised, filtered, stamped and queued in order, with overflow reported, never lost silently.",
+   "cells": {"sim": ["syncref", "syncdiff", "cocotb:test_capture_over_serial"], "formal": ["sync_capture", "sync_event_fifo"],
+             "gl": ["test_capture_over_serial"], "fpga": ["sim", "netlist"]},
+   "gaps": {"silicon": "the host reaches the chip only over serial, so a qualify step cannot drive a capture pin without a wire from a trigger output"}},
+  {"name": "Timebase and time steps", "hue": "timing",
+   "what": "A free-running tick counter with atomic time steps that neither skip nor repeat a deadline.",
+   "cells": {"sim": ["cocotb:test_timebase_runs"], "formal": ["sync_timebase", "equiv:timebase"], "gl": ["test_timebase_runs"],
+             "fpga": ["sim", "netlist"], "silicon": ["clock", "step"]}},
+  {"name": "Wave meter", "hue": "control",
+   "what": "Measures a square wave on a capture pin from its edge stamps, and refuses one too fast to measure.",
+   "cells": {"sim": ["cocotb:test_wave_meter", "cocotb:test_wave_meter_too_fast"], "gl": ["test_wave_meter", "test_wave_meter_too_fast"]},
+   "gaps": {"formal": "built from the proved capture path, but the meter itself is checked by simulation",
+            "fpga": "the board bench does not feed a square wave yet",
+            "silicon": "no qualify step runs the wave meter yet"}}
+ ],
+ "infrastructure": {
+  "sim": {"tour": "records the explorer's guided tours from the RTL",
+          "shared": "the timing unit is byte-identical in both chips",
+          "docs": "every generated page, picture and datasheet is current and keeps its rules"}
+ }
+}

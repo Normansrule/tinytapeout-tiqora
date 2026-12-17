@@ -34,8 +34,13 @@ Every item on a slide is one of:
     {"text"}                               plain prose: allowed only with no digit in it,
                                            so a number can never appear without evidence
 
+Slides may carry speaker notes ("say", plain prose under the same no-number rule) and the
+deck a talk length ("minutes"): S opens a speaker view with this slide, the next one, the
+notes, a talk clock, a slide clock and the pace; a second copy of the page follows along.
+A slide of type "matrix" draws docs/vplan.json through vplan.py (the verification plan).
+
 The page is self-contained (fonts and images inlined), keyboard-operable (arrows,
-Page Up/Down, Home/End, O for the overview, T for the theme, P to print), honours
+Page Up/Down, Home/End, O for the overview, T for the theme, P to print, S to present), honours
 reduced motion, and without JavaScript shows every slide one under the other.
 Printing gives one slide per page: a PDF of the deck is one Print away.
 """
@@ -45,6 +50,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import datasheet            # noqa: E402  (claim rules, info.yaml parser)
 import spectrum             # noqa: E402  (the colour system)
+import vplan                # noqa: E402  (the verification plan, docs/vplan.json)
 
 OUT = "docs/site/review.html"
 CFG = "docs/review.json"
@@ -54,7 +60,7 @@ FONTS = {
     "mono": "docs/site/lib/fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2",
 }
 TYPES = ("cover", "chain", "points", "pins", "figure", "area", "flow", "ladder",
-         "table", "status", "risks", "closing")
+         "table", "status", "risks", "closing", "matrix")
 STATE_WORDS = {"done": "done", "doing": "in progress", "todo": "not yet", "blocked": "blocked"}
 
 
@@ -371,7 +377,7 @@ def slide_ladder(src, s):
         text, ev = evidence_of(src, it)
         proof.append(f'<li><p>{md(text)}</p>{ev_html(ev, long=True)}</li>')
     run = "".join(f"<code>{esc(c)}</code>" for c in s.get("run", []))
-    return (f'<div class="ladder"><ol class="rungs" reversed>{"".join(reversed(rows))}</ol>'
+    return (f'<div class="ladder"><ol class="rungs{" tight" if len(names) > 6 else ""}" reversed>{"".join(reversed(rows))}</ol>'
             f'<div class="ladder-side"><h3>Run it</h3><div class="run">{run}</div>'
             f'<h3>Checked before any chip exists</h3><ul class="proof">{"".join(proof)}</ul></div></div>' + foot_note(s))
 
@@ -420,6 +426,36 @@ def slide_closing(src, s):
             f'<p class="closing-foot">{md(s.get("foot", ""))}</p></div>')
 
 
+def chip(i):
+    """A check's name, short: a cocotb test loses its prefixes and gets an outline (the full name is its title)."""
+    short = re.sub(r"^(?:cocotb:)?test_", "", i)
+    return f'<code class="cc" title="{esc(i)}">{esc(short)}</code>' if short != i else f"<code>{esc(i)}</code>"
+
+
+def slide_matrix(src, s):
+    """docs/vplan.json as a feature-by-method grid; every name and count comes from vplan.Plan."""
+    plan = vplan.Plan(src.root)
+    src.problems += [f"vplan: {p}" for p in plan.problems]
+    mx = plan.matrix()
+    head = "<th>feature</th>" + "".join(f'<th title="{esc(m["how"])}">{esc(m["name"])}</th>' for m in mx["methods"])
+    names = {m["key"]: m["name"] for m in mx["methods"]}
+    rows = []
+    for r in mx["rows"]:
+        tds = []
+        for c in r["cells"]:
+            if c["ids"]:
+                chips = "".join(chip(i) for i in c["ids"])
+                mut = f'<span class="mut" title="deliberate breaks these checks catch">{c["mutants"]}&times;</span>' if c["mutants"] else ""
+                tds.append(f'<td class="cov" data-m="{esc(names[c["method"]])}">{chips}{mut}</td>')
+            else:
+                tds.append(f'<td class="gap" data-m="{esc(names[c["method"]])}" title="{esc(c["gap"])}"><span>gap</span><small>{esc(c["gap"])}</small></td>')
+        rows.append(f'<tr data-hue="{esc(r["hue"])}"><th title="{esc(r["what"])}">{esc(r["name"])}</th>{"".join(tds)}</tr>')
+    return (f'<p class="flow-count mx-count"><b>{mx["covered"]}</b> of {mx["cells"]} feature-by-method cells covered, '
+            f'<b class="gapn">{mx["gaps"]}</b> named gaps, <b class="mutn">{mx["mutants"]}</b> deliberate breaks '
+            f'that must fail a check; outlined names are cocotb tests (<code>docs/VPLAN.md</code>)</p>'
+            f'<table class="matrix{" roomy" if len(mx["rows"]) <= 6 else ""}"><thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table>' + foot_note(s))
+
+
 def foot_note(s, default=""):
     t = md(s["note"]) if s.get("note") else default
     return f'<p class="note">{t}</p>' if t else ""
@@ -427,7 +463,8 @@ def foot_note(s, default=""):
 
 RENDER = {"cover": slide_cover, "chain": slide_chain, "points": slide_points, "pins": slide_pins,
           "figure": slide_figure, "area": slide_area, "flow": slide_flow, "ladder": slide_ladder,
-          "table": slide_table, "status": slide_status, "risks": slide_risks, "closing": slide_closing}
+          "table": slide_table, "status": slide_status, "risks": slide_risks, "closing": slide_closing,
+          "matrix": slide_matrix}
 
 
 # ---------------------------------------------------------------- page
@@ -556,11 +593,27 @@ table.pins td span{display:block;color:var(--dim);font-size:.92cqw}
   grid-template-columns:2.4cqw 8cqw 1fr;column-gap:.8cqw;align-items:baseline;font-size:.92cqw;line-height:1.35;animation:rise .5s calc(var(--i) * 80ms) both}
 @keyframes rise{from{opacity:0;transform:translateY(.8cqw)}}
 .rung-n{font:600 2cqw/1 Head,sans-serif;color:var(--hf);grid-row:span 2}
+.rungs.tight{gap:.25cqw}.rungs.tight li{padding:.25cqw .9cqw;line-height:1.22}.rungs.tight .rung-n{font-size:1.7cqw}
 .rungs h3{grid-row:span 2;margin:0;color:var(--h)}.rungs .obs,.rungs .pass{margin:0}.rungs .pass{color:var(--dim)}
 .ladder-side h3{margin-top:0}.run{display:flex;flex-direction:column;gap:.35cqw;margin-bottom:1.2cqw}
 .run code{background:var(--card);border:1px solid var(--line);border-radius:.5cqw;padding:.45cqw .7cqw;font-size:.98cqw}
 .proof{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:.6cqw}.proof li{background:var(--evidence-w);border-radius:.6cqw;padding:.6cqw .8cqw;font-size:1.02cqw}.proof p{margin:0}
 /* tables */
+table.matrix{width:100%%;border-collapse:separate;border-spacing:.25cqw;font-size:.85cqw;table-layout:fixed;margin:-.25cqw}
+.mx-count{margin-bottom:.4cqw}.mx-count b{font-size:1.7cqw}
+table.matrix thead th{font:700 .82cqw/1.2 Mono,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);text-align:left;padding:0 .5cqw}
+table.matrix thead th:first-child{width:17%%}
+table.matrix tbody th{font:600 1.05cqw/1.1 Head,sans-serif;color:var(--h);text-align:left;background:var(--card);padding:.3cqw .6cqw;border-left:.45cqw solid var(--hf);border-radius:.5cqw}
+table.matrix td{vertical-align:top;padding:.25cqw .4cqw;border-radius:.5cqw;line-height:1.2;overflow-wrap:anywhere}
+table.matrix td.cov{background:var(--card);box-shadow:inset 0 0 0 .08cqw var(--hw)}
+table.matrix td.cov code{display:inline-block;font-size:.72cqw;margin:0 .2cqw .15cqw 0;max-width:100%%;overflow-wrap:anywhere;padding:.05cqw .3cqw;border-radius:.3cqw;background:var(--hw);color:var(--ink)}
+table.matrix td.cov code.cc{background:none;box-shadow:inset 0 0 0 .08cqw var(--hf)}
+table.matrix .mut{display:inline-block;font:700 .78cqw/1 Mono,monospace;color:var(--h);padding:.15cqw .3cqw;border:.08cqw solid var(--hf);border-radius:1cqw}
+table.matrix td.gap{color:var(--dim);background:repeating-linear-gradient(135deg,transparent 0 .5cqw,color-mix(in srgb,var(--line) 55%%,transparent) .5cqw 1cqw);box-shadow:inset 0 0 0 .08cqw var(--line)}
+table.matrix td.gap span{font:700 .7cqw/1 Mono,monospace;text-transform:uppercase;letter-spacing:.08em;color:var(--dim)}
+table.matrix td.gap small{display:block;font-size:.68cqw;margin-top:.1cqw;line-height:1.15}
+table.matrix.roomy{font-size:1.05cqw;flex:1}table.matrix.roomy tbody th{font-size:1.35cqw}table.matrix.roomy td.cov code{font-size:.88cqw}table.matrix.roomy td.gap small{font-size:.9cqw}table.matrix.roomy td.gap span,table.matrix.roomy .mut{font-size:.9cqw}table.matrix.roomy td{padding:.5cqw .6cqw}
+.flow-count b.gapn{color:var(--dim)}.flow-count b.mutn{color:var(--h)}
 table.grid{width:100%%;border-collapse:separate;border-spacing:0 .35cqw;font-size:1.04cqw}
 table.grid th{text-align:left;font:700 .85cqw/1.2 Mono,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);padding:0 .8cqw}
 table.grid td,table.grid tbody th{background:var(--card);padding:.6cqw .8cqw;vertical-align:top;line-height:1.35}
@@ -595,6 +648,23 @@ table.grid tbody tr td:last-child{border-radius:0 .6cqw .6cqw 0}
 .deck.overview .slide{position:relative;width:100%%;visibility:visible;opacity:1;cursor:pointer;border-radius:.6rem;outline:3px solid transparent}
 .deck.overview .slide.current{outline-color:var(--evidence-f)}
 .hud{display:none}
+/* speaker view (S): this slide large, the next one small, notes and clock */
+#presenter[hidden]{display:none}
+.deck.speaker body{background:var(--bg)}
+.deck.speaker .slide{inset:auto;margin:0;left:1.2vw;top:1.2vw;width:min(63vw,calc(62vh * 16 / 9));border-radius:.5rem;box-shadow:0 0 0 1px var(--line)}
+.deck.speaker .slide.nextup{visibility:visible;opacity:.92;left:auto;right:1.2vw;width:33vw;pointer-events:none;transition:none}
+.deck.speaker .progress{display:none}
+#presenter{position:fixed;z-index:4;left:1.2vw;right:1.2vw;top:calc(min(63vw, calc(62vh * 16 / 9)) * 9 / 16 + 1.2vw + 1rem);bottom:3.6rem;display:grid;grid-template-columns:min(63vw, calc(62vh * 16 / 9)) 1fr;gap:1.2vw;font-size:clamp(14px,1.25vw,22px);line-height:1.45}
+.p-notes{overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:.6rem;padding:.8rem 1.1rem}
+.p-notes p{margin:0 0 .6em}.p-notes .none{color:var(--dim)}
+.p-side{display:flex;flex-direction:column;gap:.6rem;margin-top:calc(33vw * 9 / 16 - min(63vw, calc(62vh * 16 / 9)) * 9 / 16)}
+.p-next{margin:0;color:var(--dim);font:600 1em/1.3 Head,sans-serif}
+.p-clock{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem}.p-clock div{background:var(--card);border:1px solid var(--line);border-radius:.5rem;padding:.4rem .6rem}
+.p-clock b{display:block;font:600 1.8em/1.1 Mono,monospace;color:var(--ink)}.p-clock span{color:var(--dim);font-size:.75em}
+#p-pace[data-pace=behind]{color:var(--control)}#p-pace[data-pace=ahead],#p-pace[data-pace=onpace]{color:var(--memory)}#p-pace{font-size:1.2em}
+.p-bars{position:relative;height:.5rem;background:var(--line);border-radius:.25rem;overflow:hidden}
+.p-bars i{position:absolute;left:0;top:0;bottom:0;border-radius:.25rem}#p-want{background:var(--dim);opacity:.5}#p-have{height:.25rem;background:var(--evidence-f)}
+.p-keys{margin:auto 0 0;color:var(--dim);font-size:.75em}
 .deck .folio span:last-child{visibility:hidden}
 .deck .hud{display:flex;position:fixed;right:1rem;bottom:1rem;gap:.4rem;z-index:5;font:500 .85rem Mono,monospace}
 .hud button{font:inherit;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:.5rem;padding:.35rem .7rem;cursor:pointer}
@@ -611,8 +681,13 @@ table.grid tbody tr td:last-child{border-radius:0 .6cqw .6cqw 0}
   .chain,.figure{flex-direction:column;max-height:none}.arrow{transform:rotate(90deg);margin:.4rem auto}
   .figure img{flex:none;height:auto;max-height:60vh}
   .bar{grid-template-columns:1fr 1fr}.bar-name{grid-column:1/-1}
+  .rungs.tight li{line-height:1.35}
   .rungs li{grid-template-columns:calc(2.4cqw) 1fr}.rungs li h3{grid-row:auto}.rungs li p{grid-column:2}
   table.grid,table.grid tbody,table.grid tr,table.grid td,table.grid tbody th{display:block}
+  table.matrix,table.matrix tbody,table.matrix tr,table.matrix td,table.matrix tbody th{display:block}
+  table.matrix thead{display:none}table.matrix tr{margin-bottom:10px}table.matrix td{margin-top:4px}
+  table.matrix td.cov code,table.matrix .mut,table.matrix td.gap span,table.matrix td.gap small{font-size:12px}
+  table.matrix td::before{content:attr(data-m);display:block;font:700 11px/1.3 Mono,monospace;text-transform:uppercase;color:var(--dim)}
   table.grid thead{display:none}table.grid tr{margin-bottom:8px}
   table.grid tbody tr td:first-child,table.grid tbody tr th:first-child{border-radius:8px 8px 0 0}
   table.grid tbody tr td:last-child{border-radius:0 0 8px 8px;border-left:.45cqw solid var(--hf)}
@@ -622,7 +697,7 @@ table.grid tbody tr td:last-child{border-radius:0 .6cqw .6cqw 0}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media print{@page{size:13.333in 7.5in;margin:0}
-  html,body{background:none}.intro,.hud,.progress{display:none!important}
+  html,body{background:none}.intro,.hud,.progress,#presenter{display:none!important}
   .slide,.deck .slide{position:relative;visibility:visible;opacity:1;width:13.333in;height:7.5in;margin:0;border-radius:0;box-shadow:none;break-after:page;page-break-after:always}
   .deck main{height:auto;display:block}*{animation:none!important}}
 """
@@ -637,7 +712,31 @@ function show(i,push){n=Math.max(0,Math.min(s.length-1,i));
   s.forEach(function(x,j){var on=j===n;x.classList.toggle('current',on);x.setAttribute('aria-hidden',on?'false':'true');
     if(on){x.querySelectorAll('[style*="--i"],.bar-fill,.node,.rungs li').forEach(function(e){e.style.animation='none';e.offsetHeight;e.style.animation='';});}});
   bar.style.width=((n+1)/s.length*100)+'%';cnt.textContent=(n+1)+' / '+s.length;
-  if(push!==false)history.replaceState(null,'','#'+(n+1));}
+  if(push!==false)history.replaceState(null,'','#'+(n+1));
+  if(ch&&!quiet)ch.postMessage(n);quiet=false;
+  if(sp)speak();}
+/* speaker view (S): this slide, the next one, its notes and the clock; a second copy of the page
+   (the audience's) follows along through the browser's storage event */
+var sp=false,ch=null,quiet=false,tStart=0,tSlide=0,shown=-1,pv=document.getElementById('presenter'),
+    mins=+pv.getAttribute('data-minutes')||0,tick=null;
+var key='review:'+location.pathname;
+try{localStorage.getItem(key);ch={postMessage:function(i){try{localStorage.setItem(key,i+' '+Date.now());}catch(_){}}};
+  window.addEventListener('storage',function(e){if(e.key===key&&e.newValue){quiet=true;show(parseInt(e.newValue,10));}});}catch(_){ch=null;}
+function mmss(ms){var t=Math.max(0,Math.round(ms/1000));return Math.floor(t/60)+':'+('0'+t%60).slice(-2);}
+function clock(){var now=Date.now();document.getElementById('p-all').textContent=mmss(now-tStart);
+  document.getElementById('p-one').textContent=mmss(now-tSlide);
+  if(mins){var want=(now-tStart)/(mins*60000),have=(n+1)/s.length,p=document.getElementById('p-pace');
+    p.textContent=have+0.5/s.length<want?'behind':(have-1.5/s.length>want?'ahead':'on pace');p.setAttribute('data-pace',p.textContent.replace(' ',''));
+    document.getElementById('p-want').style.width=Math.min(100,want*100)+'%';document.getElementById('p-have').style.width=have*100+'%';}}
+function speak(){s.forEach(function(x,j){x.classList.toggle('nextup',j===n+1);});
+  if(shown!==n){tSlide=Date.now();shown=n;}
+  var say=s[n].querySelector('.say');document.getElementById('p-notes').innerHTML=say?say.innerHTML:'<p class="none">No notes for this slide.</p>';
+  document.getElementById('p-next').textContent=n+1<s.length?'Next: '+(s[n+1].getAttribute('aria-label')||'').replace(/^Slide \d+: /,''):'Last slide';
+  clock();}
+function speaker(on){sp=on;d.classList.toggle('speaker',on);pv.hidden=!on;
+  if(on){tStart=tStart||Date.now();speak();tick=tick||setInterval(clock,1000);}
+  else{s.forEach(function(x){x.classList.remove('nextup');});clearInterval(tick);tick=null;}}
+function ov(on){d.classList.toggle('overview',on);if(!on)show(n);else s[n].scrollIntoView({block:'center'});}
 function ov(on){d.classList.toggle('overview',on);if(!on)show(n);else s[n].scrollIntoView({block:'center'});}
 s.forEach(function(x,j){x.addEventListener('click',function(){if(d.classList.contains('overview')){ov(false);show(j);}});});
 document.addEventListener('keydown',function(e){if(e.altKey||e.ctrlKey||e.metaKey)return;var k=e.key;
@@ -646,14 +745,16 @@ document.addEventListener('keydown',function(e){if(e.altKey||e.ctrlKey||e.metaKe
   else if(k==='Home'){show(0);e.preventDefault();}else if(k==='End'){show(s.length-1);e.preventDefault();}
   else if(k==='o'||k==='O'||(k==='Escape'&&d.classList.contains('overview'))){ov(!d.classList.contains('overview'));}
   else if(k==='t'||k==='T'){theme();}else if(k==='p'||k==='P'){window.print();}
+  else if(k==='s'||k==='S'){speaker(!sp);}else if((k==='r'||k==='R')&&sp){tStart=Date.now();tSlide=tStart;clock();}
   else if(/^[1-9]$/.test(k)){show(+k-1);}});
 function theme(){var dark=d.getAttribute('data-theme')?d.getAttribute('data-theme')==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
   d.setAttribute('data-theme',dark?'light':'dark');}
 document.getElementById('prev').onclick=function(){show(n-1);};document.getElementById('next').onclick=function(){show(n+1);};
 document.getElementById('ovb').onclick=function(){ov(!d.classList.contains('overview'));};document.getElementById('thb').onclick=theme;
+document.getElementById('spb').onclick=function(){speaker(!sp);};
 var t0=null;document.addEventListener('touchstart',function(e){t0=e.touches[0].clientX;},{passive:true});
 document.addEventListener('touchend',function(e){if(t0===null)return;var dx=e.changedTouches[0].clientX-t0;if(Math.abs(dx)>50)show(n+(dx<0?1:-1));t0=null;});
-function fromHash(){var h=parseInt(location.hash.slice(1),10);show(isNaN(h)?0:h-1,false);}
+function fromHash(){var h=parseInt(location.hash.slice(1),10);quiet=true;show(isNaN(h)?0:h-1,false);}
 window.addEventListener('hashchange',fromHash);fromHash();
 })();
 """
@@ -677,6 +778,7 @@ def build(root):
         title = s.get("title") or cfg["chip"]
         out.append(f'<section class="slide t-{s["type"]}" id="{sid}" aria-label="Slide {i + 1}: {esc(title)}" '
                    f'data-hue="{esc(s.get("hue", "evidence"))}"><div class="inner">{head}{body}</div>'
+                   + (f'<div class="say" hidden>{"".join(f"<p>{md(p)}</p>" for p in s["say"])}</div>' if s.get("say") else "") +
                    f'<div class="folio"><span>{esc(cfg["chip"])} · {esc(cfg["review_name"])}</span>'
                    f'<span>{i + 1} / {len(slides)}</span></div></section>')
     fonts = {k: data_uri(root, v) for k, v in FONTS.items()}
@@ -699,12 +801,16 @@ def build(root):
 <body>
 <a class="skip" href="#s1">Skip to the first slide</a>
 <div class="intro"><p>{esc(cfg["chip"])} · {esc(cfg["review_name"])}. Arrow keys or Page Up/Down move between slides, O shows them all,
-T switches light and dark, P prints one slide per page.</p></div>
+T switches light and dark, P prints one slide per page, S opens the speaker view.</p></div>
 <main>
 {"".join(out)}
 </main>
 <nav class="hud" aria-label="Slide controls"><button id="prev" aria-label="Previous slide">←</button><span id="count" aria-live="polite" style="align-self:center;padding:0 .3rem"></span>
-<button id="next" aria-label="Next slide">→</button><button id="ovb">Overview (O)</button><button id="thb">Theme (T)</button></nav>
+<button id="next" aria-label="Next slide">→</button><button id="ovb">Overview (O)</button><button id="spb">Speaker (S)</button><button id="thb">Theme (T)</button></nav>
+<aside id="presenter" hidden aria-label="Speaker view" data-minutes="{int(cfg.get("minutes", 0))}"><div class="p-notes" id="p-notes" aria-live="polite"></div>
+<div class="p-side"><p id="p-next" class="p-next"></p><div class="p-clock"><div><b id="p-all">0:00</b><span>talk</span></div><div><b id="p-one">0:00</b><span>this slide</span></div>
+<div><b id="p-pace" data-pace="">{"" if cfg.get("minutes") else "no target"}</b><span>{esc(f"pace, {int(cfg['minutes'])} min talk") if cfg.get("minutes") else "set minutes in review.json"}</span></div></div>
+<div class="p-bars" aria-hidden="true"><i id="p-want"></i><i id="p-have"></i></div><p class="p-keys">S closes the speaker view, R restarts the clock. Open this page in a second window for the audience: it follows this one.</p></div></aside>
 <div class="progress" aria-hidden="true"></div>
 <script>{JS}</script>
 </body>
@@ -716,7 +822,7 @@ T switches light and dark, P prints one slide per page.</p></div>
 # ---------------------------------------------------------------- rules
 
 NUM = re.compile(r"(?<![\w\[.^/-])\d[\d,.]*(?![\w\]])")
-FREE = ("kicker", "headline", "lede", "note", "caption", "sub", "line", "foot", "what", "risk", "head", "big_note")
+FREE = ("kicker", "headline", "lede", "note", "caption", "sub", "line", "foot", "what", "risk", "head", "big_note", "say")
 
 
 # names that contain a digit but state no quantity
@@ -875,6 +981,10 @@ def mutants(root):
          lambda r: edit_cfg(r, lambda c: first(c, lambda it: "datasheet" in it).update(datasheet=first(c, lambda it: "datasheet" in it)["datasheet"] + "zzz"))),
         ("the ladder's source drops a rung",
          lambda r: mutate(r, lad["source"]["file"], f'"{lad["rungs"][-1]["rung"]}"', f'"{lad["rungs"][-1]["rung"]}x"')),
+        ("a speaker note states a number with no evidence",
+         lambda r: edit_cfg(r, lambda c: next(s for s in c["slides"] if s.get("say"))["say"].append("It runs at 99 MHz."))),
+        ("the verification plan names a gate-level test that does not exist",
+         lambda r: mutate(r, vplan.CFG, '"gl": ["', '"gl": ["test_no_such_test", "')),
         ("the closing slide names a make target that does not exist",
          lambda r: edit_cfg(r, lambda c: next(s for s in c["slides"] if s["type"] == "closing")["commands"][0].update(cmd="make -C test no-such-target"))),
     ]

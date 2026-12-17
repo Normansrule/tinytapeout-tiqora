@@ -1,10 +1,12 @@
 {
  "chip": "Tiqora-Serial",
  "review_name": "Design review: tape-out, bring-up, FPGA",
+ "minutes": 20,
  "description": "Tiqora-Serial's design review as slides: motivation, features, pin-out, registers, area, timing, the tape-out flow, physical design, manufacturing, the FPGA flow, the bring-up ladder, the bench, status and risks. Generated from the repository's own data.",
  "slides": [
   {
    "type": "cover",
+   "say": ["Open with the problem: a computer cannot fire a pin on an exact clock tick; its operating system decides when code runs.", "Tiqora-Serial is a timing unit on the other end of a serial cable: the computer names the tick, the chip moves the pin on that tick."],
    "kicker": "Design review · tape-out · bring-up · FPGA",
    "headline": "Exact-tick triggers and timestamps for any computer with a USB port.",
    "image": "docs/images/routed.jpg",
@@ -18,6 +20,7 @@
   },
   {
    "type": "chain",
+   "say": ["Walk the chain left to right: the use case, what it requires, the experiment that shows it, and the part of the chip that implements it.", "This is the order a tape-out review wants before any layout: why the chip, before how."],
    "eyebrow": "Motivation",
    "hue": "evidence",
    "title": "Why tape this chip out",
@@ -32,6 +35,7 @@
   },
   {
    "type": "points",
+   "say": ["Point at the three groups: the serial host port, the timing unit, and the capture and trigger pins.", "Each card cites the datasheet claim behind it; the evidence label says whether it was measured, is true by design, or is an estimate."],
    "eyebrow": "Features",
    "hue": "compute",
    "title": "What the chip does",
@@ -47,6 +51,7 @@
   },
   {
    "type": "pins",
+   "say": ["Capture inputs, trigger outputs, and the serial pins Tiny Tapeout recommends, so the demo board's own USB bridge is the host link.", "The event queue is mirrored on the outputs, so a logic analyser shows what the host will read."],
    "eyebrow": "Pin-out",
    "hue": "pins",
    "title": "Every pin, and what it carries",
@@ -55,6 +60,7 @@
   },
   {
    "type": "figure",
+   "say": ["The block diagram: the serial front end, the command decoder and the shared timing unit.", "The timing unit is byte-identical in both chips, which is why one set of proofs covers both."],
    "eyebrow": "Architecture",
    "hue": "interface",
    "title": "Inside the chip",
@@ -69,6 +75,7 @@
   },
   {
    "type": "table",
+   "say": ["Every command names one register; reads and writes are framed, and writes commit only when the frame is complete.", "If asked about drivers: tpctl is the reference host library, and the register table on this slide is checked against it."],
    "eyebrow": "Register map",
    "hue": "memory",
    "title": "What the host can reach",
@@ -87,6 +94,7 @@
   },
   {
    "type": "area",
+   "say": ["Start with the total, then the biggest block, then what is inside it.", "The numbers come from the synthesis atlas, so they change the moment the RTL does."],
    "eyebrow": "Area analysis",
    "hue": "memory",
    "title": "Where the area goes",
@@ -95,6 +103,7 @@
   },
   {
    "type": "points",
+   "say": ["Signoff slack, headroom and the timing a host sees at the pins, each with how it was obtained.", "Be precise: the serial link limits how often the host can talk, not how exactly the pin moves."],
    "eyebrow": "Performance",
    "hue": "timing",
    "title": "Timing and speed",
@@ -109,6 +118,7 @@
   },
   {
    "type": "flow",
+   "say": ["The flow a tape-out class walks, from RTL to a shuttle. Each step shows where the chip stands and what measured it.", "Point out which steps are done and which are still open; the colours come straight from the progress tracker."],
    "eyebrow": "Tape-out flow",
    "hue": "evidence",
    "title": "From RTL to GDS, step by step",
@@ -131,6 +141,7 @@
   },
   {
    "type": "figure",
+   "say": ["This is the real routed layout from the hardening run, not a drawing.", "The explorer zooms down to single cells, the clock tree and the power grid."],
    "eyebrow": "Physical design",
    "hue": "pins",
    "title": "The routed layout",
@@ -145,6 +156,7 @@
   },
   {
    "type": "figure",
+   "say": ["After tape-out: the shuttle, packaging, the demo board, and then bring-up.", "Nothing after this point is a silicon result yet, and the deck says so."],
    "eyebrow": "Manufacturing",
    "hue": "control",
    "title": "What happens after tape-out",
@@ -159,6 +171,7 @@
   },
   {
    "type": "flow",
+   "say": ["The FPGA proves the logic before any chip exists, and gives a board to practise bring-up against.", "The board bench drives only the pins a PC and the buttons can reach, so the same bench runs on the netlist."],
    "eyebrow": "FPGA flow",
    "hue": "interface",
    "title": "The same RTL on a Basys 3, before the chip exists",
@@ -180,6 +193,7 @@
   },
   {
    "type": "ladder",
+   "say": ["Climb from the bottom: link, clock, step, train. Each step needs the ones below it.", "The qualify command stops at the first step that fails and names the likely cause. It already runs against the RTL through the pins."],
    "eyebrow": "Bring-up plan",
    "hue": "evidence",
    "title": "The bring-up ladder",
@@ -199,6 +213,7 @@
   },
   {
    "type": "figure",
+   "say": ["Any computer with a USB port and Python is the host; no custom board is needed.", "A logic analyser on a trigger pin is the most convincing demo: the edge lands on the tick the host named."],
    "eyebrow": "The bench",
    "hue": "pins",
    "title": "Everything the chip connects to",
@@ -212,7 +227,16 @@
    ]
   },
   {
+   "type": "matrix",
+   "say": ["Rows are features, columns are how each is checked: simulation, formal proof, gate level, FPGA and the bring-up step that will check it on the chip.", "Every name is looked up on every build, so the plan cannot drift from the tests. Hatched cells are honest gaps, each with its reason.", "The circled counts are deliberate breaks: each one must make a check fail, which is how we know the checks are not vacuous."],
+   "eyebrow": "Verification plan",
+   "hue": "evidence",
+   "title": "Every feature, every way it is checked",
+   "note": "From `docs/vplan.json` by `docs/tools/vplan.py`: the build fails if a name stops existing, a gate-level test becomes skipped, or a check belongs to no feature."
+  },
+  {
    "type": "status",
+   "say": ["The same tracker as the README. A step is done only with the version and command that measured it.", "Read out the open steps: they are the work between now and silicon."],
    "eyebrow": "Status",
    "hue": "memory",
    "title": "Where every milestone stands",
@@ -220,6 +244,7 @@
   },
   {
    "type": "risks",
+   "say": ["Each risk, what is done about it, and the evidence. The open steps on the right come from the same tracker.", "Invite questions on any risk you think is under-covered."],
    "eyebrow": "Risks",
    "hue": "control",
    "title": "Open risks and what covers them",
@@ -233,6 +258,7 @@
   },
   {
    "type": "closing",
+   "say": ["Close with the commands: every slide can be regenerated and re-checked from the repository.", "Offer to run any of them live."],
    "eyebrow": "Reproduce it",
    "hue": "evidence",
    "title": "Every slide, one command away",

@@ -1,5 +1,6 @@
 // review.html in a real browser: every slide fits its 16:9 frame at three screen sizes,
-// the keys and buttons move through the deck, the theme switches, no console errors,
+// the keys and buttons move through the deck, the theme switches, the speaker view (notes, next
+// slide, clock, a second window that follows) works, no console errors,
 // no page-wide horizontal scroll on a phone, and with no JavaScript every slide is still there.
 // usage: node docs/tools/review_page_test.js /abs/path/review.html [shot-prefix]
 const { chromium } = require('playwright');
@@ -19,7 +20,7 @@ const { chromium } = require('playwright');
   return out.slice(0, 3);
  };
  for (const [w, h, scheme] of [[1600, 900, 'dark'], [1280, 720, 'light'], [1920, 1080, 'dark']]) {
-  const p = await b.newPage({ viewport: { width: w, height: h }, colorScheme: scheme, reducedMotion: 'reduce' });
+  const ctx = await b.newContext({ viewport: { width: w, height: h }, colorScheme: scheme, reducedMotion: 'reduce' }), p = await ctx.newPage();
   const errs = []; p.on('pageerror', e => errs.push(String(e))); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   await p.goto('file://' + file); await p.waitForTimeout(200);
   const n = await p.$$eval('.slide', e => e.length);
@@ -51,6 +52,36 @@ const { chromium } = require('playwright');
    await p.keyboard.press('t');
    const bg1 = await p.evaluate(() => getComputedStyle(document.body).backgroundColor);
    ok(bg0 !== bg1, `T switches the theme (${bg0} -> ${bg1})`);
+   // speaker view: this slide, the next one, its notes, a running clock, and a second window that follows
+   await p.evaluate(() => { location.hash = '#2'; }); await p.waitForTimeout(80);
+   const twin = await ctx.newPage();
+   await twin.goto('file://' + file + '#2'); await twin.waitForTimeout(150);
+   await p.keyboard.press('s'); await p.waitForTimeout(120);
+   const sv = () => p.evaluate(() => {
+    const cur = document.querySelector('.slide.current'), nx = document.querySelector('.slide.nextup'), pv = document.getElementById('presenter');
+    const say = cur.querySelector('.say'), notes = document.getElementById('p-notes');
+    const r = e => e.getBoundingClientRect(), a = r(cur), b = nx && r(nx), c = r(notes);
+    const inView = q => q.left >= 0 && q.top >= 0 && q.right <= innerWidth + 1 && q.bottom <= innerHeight + 1;
+    const apart = (q, w) => q.right <= w.left + 1 || w.right <= q.left + 1 || q.bottom <= w.top + 1 || w.bottom <= q.top + 1;
+    return { on: !pv.hidden && document.documentElement.classList.contains('speaker'), idx: [...document.querySelectorAll('.slide')].indexOf(cur),
+     next: nx ? [...document.querySelectorAll('.slide')].indexOf(nx) : -1, nextVis: !!nx && getComputedStyle(nx).visibility === 'visible',
+     notes: notes.textContent.trim(), say: say ? say.textContent.trim() : '', layout: inView(a) && (!b || inView(b)) && inView(c) && (!b || apart(a, b)) && apart(a, c) && (!b || apart(b, c)),
+     clock: document.getElementById('p-all').textContent };
+   });
+   let v = await sv();
+   ok(v.on && v.idx === 1 && v.next === 2 && v.nextVis, `S opens the speaker view with the next slide beside this one (${v.idx + 1}, next ${v.next + 1})`);
+   ok(v.say.length > 0 && v.notes === v.say, `the speaker view shows this slide's notes (${v.notes.slice(0, 40)}...)`);
+   ok(v.layout, 'speaker view: this slide, the next one and the notes are on screen and do not overlap');
+   await p.keyboard.press('ArrowRight'); await p.waitForTimeout(1300);
+   v = await sv();
+   ok(v.idx === 2 && v.next === 3 && v.notes === v.say && v.notes.length > 0, 'ArrowRight moves the notes and the preview along with the slide');
+   ok(v.clock !== '0:00', `the speaker clock runs (${v.clock})`);
+   const followed = await twin.evaluate(() => location.hash);
+   ok(followed === '#3', `a second window of the deck follows the speaker (${followed})`);
+   await twin.close();
+   await p.keyboard.press('s'); await p.waitForTimeout(80);
+   ok(await p.evaluate(() => document.getElementById('presenter').hidden && !document.querySelector('.slide.nextup') && !document.documentElement.classList.contains('speaker')),
+      'S again closes the speaker view');
    // print: one slide per page, every slide
    await p.emulateMedia({ media: 'print' });
    const shown = await p.$$eval('.slide', e => e.filter(x => getComputedStyle(x).visibility !== 'hidden' && getComputedStyle(x).display !== 'none').length);
@@ -59,7 +90,7 @@ const { chromium } = require('playwright');
    const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
    ok(pages === n, `print makes one page per slide (${pages} pages)`);
   }
-  await p.close();
+  await ctx.close();
  }
  const ph = await b.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'dark' });
  await ph.goto('file://' + file); await ph.waitForTimeout(200);
@@ -71,6 +102,8 @@ const { chromium } = require('playwright');
  const vis = await js.$$eval('.slide', e => e.filter(x => getComputedStyle(x).visibility !== 'hidden').length);
  const all = await js.$$eval('.slide', e => e.length);
  ok(vis === all && all > 0, `no JavaScript: all ${all} slides are on the page, one under another (${vis} visible)`);
+ const says = await js.$$eval('.say', e => e.filter(x => x.getBoundingClientRect().height > 0).length);
+ ok(says === 0, `no JavaScript: speaker notes stay off the slides (${says} shown)`);
  await b.close();
  console.log(`review_page_test: ${checks - fails}/${checks} checks`); process.exit(fails ? 1 : 0);
 })();
