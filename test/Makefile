@@ -43,7 +43,7 @@ COMPILE_ARGS += -g2012
 TOPLEVEL = tb
 COCOTB_TEST_MODULES = test
 
-.PHONY: coverage formal formal-mutants equiv warnings sim lint synth area uart tour clean-sim explorer proto fuzz shared syncref syncdiff audit-mutants tpctl wave qualify targets targets-bench targets-gl blueprint review
+.PHONY: coverage formal formal-mutants equiv warnings sim lint synth area uart tour clean-sim explorer proto fuzz shared syncref syncdiff audit-mutants tpctl wave qualify targets targets-bench targets-gl blueprint review basys3
 
 sim: uart proto fuzz tpctl tour shared syncref syncdiff docs
 	@echo ""
@@ -265,6 +265,11 @@ tpctl:
 # the RTL through the pins, running the real tpctl library: only these three
 # cocotb tests (the full cocotb run, `make`, has them too). The filter is
 # quoted because the cocotb makefile pastes it into a shell command unquoted.
+# the Basys 3 board bench at its pins (fpga/basys3/tb_basys3.sv), from here so
+# audit_mutants.py can aim a mutant at it
+basys3:
+	$(MAKE) -C ../fpga/basys3 --no-print-directory sim
+
 wave:
 	@rm -f results.xml
 	$(MAKE) results.xml "COCOTB_TEST_FILTER='test_(wave|pulse)'"

@@ -193,7 +193,7 @@
   },
   {
    "type": "ladder",
-   "say": ["Climb from the bottom: link, clock, step, train. Each step needs the ones below it.", "The qualify command stops at the first step that fails and names the likely cause. It already runs against the RTL through the pins."],
+   "say": ["Climb from the bottom: link, clock, step, train, then loop once a jumper runs from TRIG0 to CAP0. Each step needs the ones below it.", "The qualify command stops at the first step that fails and names the likely cause. It already runs against the RTL through the pins."],
    "eyebrow": "Bring-up plan",
    "hue": "evidence",
    "title": "The bring-up ladder",
@@ -203,12 +203,14 @@
     {"rung": "link", "hue": "interface", "observe": "Ping: the chip answers with its magic byte and protocol version.", "pass": "Version 1. Proves power, reset, project select, both serial pins and the baud rate.", "verify": [{"file": "sw/tpctl.py", "pattern": "protocol version 1\", v == 1"}]},
     {"rung": "clock", "hue": "timing", "observe": "Two TIME reads some seconds apart, timed by the computer's clock.", "pass": "The timebase runs at the expected clock, within 1%.", "verify": [{"file": "sw/tpctl.py", "pattern": "tol: float = 0.01"}]},
     {"rung": "step", "hue": "control", "observe": "An ADJ step forward, then back, read in the timebase.", "pass": "The timebase moves by exactly the step. Proves writes reach the timing unit."},
-    {"rung": "train", "hue": "timing", "observe": "A pulse train on TRIG0, each pulse armed ahead of its tick over the link.", "pass": "None left armed, the queue never overflowed. Proves deadlines over a real link."}
+    {"rung": "train", "hue": "timing", "observe": "A pulse train on TRIG0, each pulse armed ahead of its tick over the link.", "pass": "None left armed, the queue never overflowed. Proves deadlines over a real link."},
+    {"rung": "loop", "hue": "evidence", "observe": "With a jumper from TRIG0 to CAP0 (qualify --loopback), the chip stamps both edges of its own pulses.", "pass": "The wave meter reads back the period and width the deadlines asked for, within a tick. Proves capture on the real pins with no signal source.", "verify": [{"file": "sw/tpctl.py", "pattern": "LOOP_PIN, LOOP_PERIODS, LOOP_WIDTH, LOOP_TOL = 0, 3, 1000, 1"}]}
    ],
-   "run": ["pip install pyserial", "python3 sw/tpctl.py -p /dev/ttyACM0 qualify"],
+   "run": ["pip install pyserial", "python3 sw/tpctl.py -p /dev/ttyACM0 qualify --loopback"],
    "proof": [
     {"text": "The checker against a simulated board, good and broken: each fault fails its own step and names that step's likely cause, also when two faults fail two steps.", "label": "measured", "version": "v25, 2026-12-16", "command": "make -C test qualify", "verify": [{"file": "sw/tpctl.py", "pattern": "a wrong clock and an overflowed queue: the clock step is the likely cause"}, {"file": "test/Makefile", "pattern": "^qualify:"}]},
-    {"text": "The unmodified checker against the RTL through the pins, in cocotb.", "label": "measured", "version": "v25, 2026-12-16", "command": "make -C test qualify", "verify": [{"file": "test/Makefile", "pattern": "COCOTB_TEST_FILTER=test_board_qualify"}]}
+    {"text": "The unmodified checker against the RTL through the pins, in cocotb.", "label": "measured", "version": "v25, 2026-12-16", "command": "make -C test qualify", "verify": [{"file": "test/Makefile", "pattern": "COCOTB_TEST_FILTER=test_board_qualify"}]},
+    {"text": "The loop step against the RTL, with a jumper wired in the bench: period and width come back exact to the tick.", "label": "measured", "version": "v27, 2026-12-18", "command": "make -C test qualify", "verify": [{"file": "test/test.py", "pattern": "async def test_board_qualify_loopback"}]}
    ]
   },
   {

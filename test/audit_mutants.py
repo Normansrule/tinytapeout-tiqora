@@ -125,6 +125,21 @@ MUTANTS = [
     ("qualify: the likely cause names the last failure, not the first",
      "sw/tpctl.py", "    for name, ok, _ in results:\n        if not ok:",
      "    for name, ok, _ in reversed(results):\n        if not ok:", "qualify"),
+    # qualify --loopback: a jumper from TRIG0 to CAP0 (the loop step)
+    ("loop: the checker ignores the high time",
+     "sw/tpctl.py", "\n                  and abs(w.high_sum - LOOP_PERIODS * LOOP_WIDTH) <= LOOP_PERIODS * LOOP_TOL)",
+     ")", "qualify"),
+    ("loop: the step passes when no edge comes back",
+     "sw/tpctl.py", "            res.append((name, False, str(e)))\n    return all(r[1] for r in res), res",
+     "            res.append((name, True, str(e)))\n    return all(r[1] for r in res), res", "qualify"),
+    ("loop: every trigger pulse is one tick short (RTL)",
+     "src/sync/sync_compare.sv", "if (fire)                        pulse_cnt[i] <= pw;",
+     "if (fire)                        pulse_cnt[i] <= pw - 1'b1;", "qualify"),
+    # the wave meter at the Basys 3 pins (fpga/basys3/tb_basys3.sv, make basys3)
+    ("basys3: both-edge capture takes rising edges only (wave meter at the board pins)",
+     "src/sync/sync_capture.sv", "(both ? (rise | falling)", "(both ? (rise)", "basys3"),
+    ("basys3: a falling edge is reported as rising (wave meter at the board pins)",
+     "src/sync/sync_capture.sv", "assign evt_rise = rise;", "assign evt_rise = rise | falling;", "basys3"),
 ]
 
 

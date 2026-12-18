@@ -59,10 +59,16 @@ all pass:
 3. **step**: an ADJ step of +1,000,000 ticks shows up in the timebase, and -1,000,000 puts it back
 4. **train**: three TRIG0 pulses (LED 0) at twice the link's minimum period, each armed in time,
    nothing left armed, the queue never overflowed
+5. **loop**, only with `--loopback` and a jumper from TRIG0 (`uo_out[0]`) to CAP0 (`ui_in[0]`)
+   on the Tiny Tapeout demo board's headers: the chip stamps both edges of four of its own
+   pulses, and the wave meter must read back the period and the 1,000-tick width the deadlines
+   asked for, within one tick. This Basys 3 build drives TRIG0 only to LED 0 and CAP0 only from
+   switch 0, so the step is for the chip, not this board
 
 Before a board: `make -C ../../test qualify` runs the checker against a simulated board, good and
-broken in six ways (7 cases), then the unmodified checker against the RTL through the pins
-(cocotb `test_board_qualify`). `make -C ../../test audit-mutants` breaks it 3 ways and must notice.
+broken in eight ways (12 cases, three of them the loop step), then the unmodified checker against
+the RTL through the pins (cocotb `test_board_qualify`, and `test_board_qualify_loopback` with a
+jumper wired in the bench). `make -C ../../test audit-mutants` breaks it 8 ways and must notice.
 Send `qualify_report.md` back: it is the evidence that turns "nothing has run on a real board"
 into a measured result.
 

@@ -242,6 +242,7 @@ tpctl.py -p PORT watch                # stream events until Ctrl-C
 tpctl.py -p PORT freq 0               # frequency and duty cycle on CAP0, to the tick
 tpctl.py -p PORT train 0 20 5         # 5 pulses on TRIG0 at 20 Hz, each on an exact tick
 tpctl.py -p PORT qualify              # board check: link, clock, ADJ step, pulse train; writes qualify_report.md
+tpctl.py -p PORT qualify --loopback   # and loop: TRIG0 jumpered to CAP0, the chip times its own pulses
 tpctl.py -p PORT read 2               # raw register read
 tpctl.py -p PORT write 7 0x40         # raw register write
 ```
@@ -293,7 +294,7 @@ at an internal flip-flop.
 |---|---|
 | `tb_uart.sv`, driving only the serial pins | **30 / 30** |
 | `tb_proto.sv`, framing errors, glitches, all 253 unknown commands, partial frames, unmapped addresses, late bytes, queue loss, reconnection, bursts, late deadlines, reply coherence | **35 / 35** |
-| `test.py` cocotb, through the Tiny Tapeout pin interface, including the host wave meter on a 120,000-clock wave measured exactly, a too-fast wave reported as `LostEdge`, a host pulse train landing every pulse on its exact tick, and the board qualification (`tpctl.py qualify`) passing on the RTL | **9 / 9** |
+| `test.py` cocotb, through the Tiny Tapeout pin interface, including the host wave meter on a 120,000-clock wave measured exactly, a too-fast wave reported as `LostEdge`, a host pulse train landing every pulse on its exact tick, and the board qualification (`tpctl.py qualify`) passing on the RTL, also with a TRIG0-to-CAP0 jumper (`--loopback`) | **10 / 10** |
 | `tpctl.py selftest`, host protocol with no hardware | **18 / 18** |
 | Verilator `-Wall` | **clean** (two documented waivers) |
 | Yosys elaboration | **passes, no latches** |

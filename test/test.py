@@ -11,7 +11,7 @@ import os
 
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import RisingEdge, ClockCycles, Timer, First, ReadOnly
+from cocotb.triggers import RisingEdge, FallingEdge, ClockCycles, Timer, First, ReadOnly
 try:  # cocotb 2.x exposes these only from the private module
     from cocotb._bridge import bridge, resume
 except ImportError:  # pragma: no cover - older cocotb
@@ -232,6 +232,45 @@ class _SimSerial:
 
 def _host(dut):
     return tpctl.Tiqora(transport=_SimSerial(dut))
+
+
+@cocotb.test()
+async def test_board_qualify_loopback(dut):
+    """tpctl's qualify(loop=True), unmodified, with the bench's jumper from
+    TRIG0 (uo_out[0]) to CAP0 (ui_in[0]): `tpctl.py qualify --loopback` on a
+    real board. The chip stamps its own pulses, and the wave meter must read
+    back exactly the period and width the deadlines asked for."""
+    from cocotb.utils import get_sim_time
+    await reset(dut)
+
+    async def jumper():
+        # a wire: TRIG0 changes on a rising edge and reaches CAP0 before the
+        # next one; written half a nanosecond off the serial helpers' grid
+        while True:
+            await FallingEdge(dut.clk)
+            await Timer(500, "ps")
+            v = int(dut.uo_out.value) & 1
+            dut.ui_in.value = (int(dut.ui_in.value) & ~1) | v
+    cocotb.start_soon(jumper())
+
+    async def _wait(s):
+        await Timer(int(s * 1e9), "ns")
+
+    def run():
+        tp = _host(dut)
+        passed, results = tpctl.qualify(tp, seconds=0.002, clock=lambda: get_sim_time("sec"),
+                                        sleep=resume(_wait), host_latency=0.0, loop=True)
+        return passed, results, tp
+    passed, results, tp = await bridge(run)()
+    for name, ok, detail in results:
+        dut._log.info("%s  %s  (%s)", "PASS" if ok else "FAIL", name, detail)
+    assert passed, [r for r in results if not r[1]]
+    assert [r[0].split(":")[0] for r in results] == list(tpctl.QUALIFY_STEPS)
+    # in simulation the jumper is ideal: exact to the tick, no tolerance used
+    period = tpctl.LOOP_WIDTH + 3 * tp.min_train_period(0.0)
+    want = f"{tpctl.LOOP_PERIODS} periods: {period:.1f} ticks each (min {period}, max {period})"
+    assert want in results[-1][2], results[-1][2]
+    assert f"high total {tpctl.LOOP_PERIODS * tpctl.LOOP_WIDTH}" in results[-1][2], results[-1][2]
 
 
 @cocotb.test()

@@ -127,7 +127,7 @@ Where Tiqora-Serial stands on the way to silicon. Every ✅ and 🔄 below names
 |  |  | whole Basys 3 design in simulation | ✅ | 7 checks; measured (main 168fc84, 2026-10-27, `make -C fpga/basys3 sim`) |
 | **Basys 3 board** | `██████░░░░` 3/5 | bitstream from the open flow | ✅ | Yosys + nextpnr-xilinx + prjxray bitstream; clk50 123.89 MHz, PASS at 50 MHz; measured (v23, 2026-12-12, `make -C fpga/basys3 bit-open`) |
 |  |  | bitstream netlist at the board pins | ✅ | 7/7, the board bench on the synthesized netlist (Yosys 0.71); measured (v24, 2026-12-13, `make -C fpga/basys3 netlist`) |
-|  |  | board qualification checker | ✅ | tpctl qualify self-test 9/9, each failure naming its likely cause, and the unmodified checker passing on the RTL through the pins; measured (v25, 2026-12-16, `make -C test qualify`) |
+|  |  | board qualification checker | ✅ | tpctl qualify self-test 12/12, each failure naming its likely cause, and the unmodified checker passing on the RTL through the pins, with and without the loopback jumper; measured (v27, 2026-12-18, `make -C test qualify`) |
 |  |  | Vivado bitstream | ⬜ | next: make bit in fpga/basys3 on a machine with Vivado |
 |  |  | running on a real board | ⬜ | next: load build/open/tiqora_serial_basys3.bit and run python3 sw/tpctl.py -p PORT qualify; it writes qualify_report.md |
 | **Tiny Tapeout GDS and pre-flight** | `██████████` 3/3 | cell area after synthesis, before placement | ✅ | 21,322 µm², 458 flip-flops: 59% of 1x2, with the cells this design's flow excludes (src/synth_exclude.cells) removed; measured (main 168fc84, Yosys 0.33, 2026-10-27, `make -C test area`) |
@@ -454,6 +454,7 @@ tpctl.py -p PORT watch                # stream events until Ctrl-C
 tpctl.py -p PORT freq 0               # frequency and duty cycle on CAP0, to the tick
 tpctl.py -p PORT train 0 20 5         # 5 pulses on TRIG0 at 20 Hz, each on an exact tick
 tpctl.py -p PORT qualify              # board check: link, clock, ADJ step, pulse train; writes qualify_report.md
+tpctl.py -p PORT qualify --loopback   # and loop: TRIG0 jumpered to CAP0, the chip times its own pulses
 tpctl.py -p PORT read 2               # raw register read
 tpctl.py -p PORT write 7 0x40         # raw register write
 ```
@@ -508,7 +509,7 @@ at an internal flip-flop.
 | `make fuzz`, random host traffic (writes, reads, pings, cut frames, random command bytes, bytes sent mid-reply) against `test/fuzz.py`'s own protocol model: every reply byte and every register access compared, about 1,000 bytes per seed; `make audit-mutants` breaks the port 3 ways for it, one of which `tb_proto` and `tb_uart` miss | **4 seeds × 5 checks** |
 | `sync_model.py`, the timing unit against a Python reference model, every output on every clock, three builds, and no pin event lost without overflow | **4 / 4** |
 | `make syncdiff`, the same model on the timing unit inside the chip as the UART host port drives it in `tb_uart` and `tb_proto` (`test/sync_tap.sv`), every output on every clock; Tiqora runs it on its CPU front end | **2 / 2** |
-| `test.py` cocotb, through the Tiny Tapeout pin interface, including the host wave meter on a 120,000-clock wave measured exactly, a too-fast wave reported as `LostEdge`, a host pulse train landing every pulse on its exact tick, and the board qualification (`tpctl.py qualify`) passing on the RTL | **9 / 9** |
+| `test.py` cocotb, through the Tiny Tapeout pin interface, including the host wave meter on a 120,000-clock wave measured exactly, a too-fast wave reported as `LostEdge`, a host pulse train landing every pulse on its exact tick, and the board qualification (`tpctl.py qualify`) passing on the RTL, also with a TRIG0-to-CAP0 jumper (`--loopback`) | **10 / 10** |
 | `tpctl.py selftest`, host protocol and the wave meter's decoder (wrap, lost edge, marks) and the pulse-train limit, with no hardware | **27 / 27** |
 | `make coverage`, the same benches rebuilt with Verilator 5.020: each must pass there too, and line and toggle coverage of `src/` must stay at the measured floor. The 7 unrun lines are the tied-off Xpulse port, the LATE compare this tile leaves out, and FSM `default` arms no reset state reaches | **94.8% line, 68.0% toggle** |
 | `make formal`, the timing unit proven for every input sequence (bounded 8 clocks, then 4-induction): exact counting, fire on the armed tick, pulse width, an event queue that keeps every event in order or flags overflow, a pin edge captured a constant 3 clocks later; `make formal-mutants` breaks it 16 ways | **6 / 6 proven, 16 / 16 mutants caught** |

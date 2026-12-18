@@ -490,7 +490,7 @@ class Tiqora:
 
 # The steps, in the order they run, and the likely cause when one fails: bring-up
 # climbs them bottom up, so the first failure is the one to chase.
-QUALIFY_STEPS = ("link", "clock", "step", "train")
+QUALIFY_STEPS = ("link", "clock", "step", "train", "loop")
 QUALIFY_HINTS = {
     "link":  "no reply or a wrong one: check the TX/RX pins are not swapped, the baud rate "
              "(115,200 at 50 MHz), that this project is selected, and that reset was released",
@@ -500,7 +500,55 @@ QUALIFY_HINTS = {
              "loaded design",
     "train": "a trigger was armed too late or the queue overflowed: raise --latency to the "
              "link's real round trip (USB adapters add milliseconds)",
+    "loop":  "no edges or the wrong ones on CAP0: check the jumper runs from TRIG0 (uo_out[0]) "
+             "to CAP0 (ui_in[0]) and that nothing else drives CAP0; stamps a tick off point "
+             "to a slow or noisy jumper",
 }
+
+# The loopback step (qualify --loopback): a jumper from TRIG0 to CAP0 lets the
+# chip time its own pulses, so capture and the wave meter run on the real pins
+# with no signal source. The pulses are deadlines, so their period and width
+# are exact; the stamps may differ from them by LOOP_TOL ticks, for a jumper
+# edge landing next to a clock edge.
+LOOP_PIN, LOOP_PERIODS, LOOP_WIDTH, LOOP_TOL = 0, 3, 1000, 1
+
+
+def loopback(tp: "Tiqora", periods: int = LOOP_PERIODS, width: int = LOOP_WIDTH,
+             host_latency: float = 0.0, timeout_ticks: int | None = None):
+    """Fire periods + 1 pulses on TRIG0, each a deadline `period` ticks after
+    the last, and read both edges of each back from CAP0 before arming the
+    next (the queue holds two events). Returns (wave, period): the Wave that
+    wave_from_events makes of the stamps, and the period that was asked for.
+    Raises TiqoraError when CAP0 sees nothing or loses an edge."""
+    need = tp.min_train_period(host_latency)
+    period = width + 3 * need                  # both edges read back before the next arm
+    limit = timeout_ticks or 4 * period
+    tp.configure_capture(enable=0)
+    tp.drain()
+    tp.configure_capture(enable=1 << LOOP_PIN, both_edges=True)
+    tp.set_pulse_width(width)
+    first = (tp.time() + need) & 0xFFFF_FFFF
+    evs = []
+    for k in range(periods + 1):
+        at = (first + k * period) & 0xFFFF_FFFF
+        tp.arm(0, at)
+        ahead = (at - tp.time()) & 0xFFFF_FFFF
+        if ahead == 0 or ahead >= 1 << 31:
+            raise TiqoraError(f"pulse {k} at tick {at} was armed too late; raise --latency")
+        got = 0
+        while got < 2:
+            st = tp.status()
+            if st.overflow:
+                raise LostEdge("the event queue overflowed during the loopback")
+            if st.empty:
+                late = (tp.time() - at) & 0xFFFF_FFFF    # ticks since the deadline
+                if limit < late < 1 << 31:
+                    raise TiqoraError(f"pulse {k}: {got} of 2 edges came back on CAP0")
+                continue
+            evs.append(Event.decode(tp.read_reg(REG_EVENT)))
+            got += 1
+    tp.configure_capture(enable=0)
+    return wave_from_events(evs, LOOP_PIN, periods), period
 
 
 def likely_cause(results):
@@ -513,7 +561,7 @@ def likely_cause(results):
 
 
 def qualify(tp: "Tiqora", seconds: float = 5.0, tol: float = 0.01,
-            clock=None, sleep=None, host_latency: float = 0.002):
+            clock=None, sleep=None, host_latency: float = 0.002, loop: bool = False):
     """Qualify a chip or board through its serial port alone.
 
     Returns (passed, results), results a list of (step, ok, detail):
@@ -525,6 +573,9 @@ def qualify(tp: "Tiqora", seconds: float = 5.0, tol: float = 0.01,
       train  three pulses on TRIG0 at twice the link's minimum period:
              each armed on time, none left armed, the queue never
              overflowed
+      loop   only with `loop` (a jumper from TRIG0 to CAP0): CAP0 stamps
+             every edge of its own pulse train, and the wave meter reads
+             their exact period and width back, within LOOP_TOL ticks
     `clock` and `sleep` default to time.monotonic and time.sleep; the
     cocotb test passes simulation-time versions.
     """
@@ -566,6 +617,18 @@ def qualify(tp: "Tiqora", seconds: float = 5.0, tol: float = 0.01,
         res.append(("train: 3 pulses on TRIG0, each armed in time", ok, str(st)))
     except TiqoraError as e:
         res.append(("train: 3 pulses on TRIG0, each armed in time", False, str(e)))
+
+    if loop:
+        name = "loop: CAP0 times TRIG0's pulses through a jumper, to the tick"
+        try:
+            w, period = loopback(tp, host_latency=host_latency)
+            ok = (w.periods == LOOP_PERIODS and abs(w.period_min - period) <= LOOP_TOL
+                  and abs(w.period_max - period) <= LOOP_TOL
+                  and abs(w.high_sum - LOOP_PERIODS * LOOP_WIDTH) <= LOOP_PERIODS * LOOP_TOL)
+            res.append((name, ok, f"asked {period} ticks, {LOOP_WIDTH} high; read {w}; "
+                                  f"high total {w.high_sum}"))
+        except (TiqoraError, ValueError) as e:
+            res.append((name, False, str(e)))
     return all(r[1] for r in res), res
 
 
@@ -629,16 +692,47 @@ class _FakeChip:
 class _FakeBoard(_FakeChip):
     """_FakeChip whose timebase follows a fake host clock, with knobs to break it."""
 
-    def __init__(self, clk, hz=DEFAULT_CLOCK_HZ, version=1, adj_works=True, overflow=False):
+    def __init__(self, clk, hz=DEFAULT_CLOCK_HZ, version=1, adj_works=True, overflow=False,
+                 jumper=None):
         super().__init__()
         self.clk, self.hz, self.version = clk, hz, version
         self.adj, self.adj_works = 0, adj_works
+        self.ovf = overflow
         if overflow:
             self.regs[REG_STAT] |= 1 << 6
+        # jumper: None (no wire, CAP0 stays low), "good", or "slow" (the falling
+        # edge reaches CAP0 two ticks late, as a long noisy wire might)
+        self.jumper, self.queue, self.armed_at, self.pw, self.cfg = jumper, [], None, 16, 0
+
+    def _loop(self, now):
+        if self.armed_at is not None and ((now - self.armed_at - self.pw) & 0xFFFF_FFFF) < 1 << 31:
+            at, self.armed_at = self.armed_at, None
+            if self.jumper and (self.cfg & 1) and (self.cfg >> 16) & 1:
+                for rising, t in ((True, at + 3), (False, at + 3 + self.pw + (2 if self.jumper == "slow" else 0))):
+                    if len(self.queue) < 2:
+                        self.queue.append((rising << 27) | (t & TS_MASK))
+                    else:
+                        self.ovf = True
+        self.regs[REG_STAT] = ((len(self.queue) & 0xF) | ((not self.queue) << 4) | (self.ovf << 6)
+                               | ((self.armed_at is not None) << 8))
+        self.regs[REG_EVENT] = self.queue[0] if self.queue else 0
 
     def write(self, data: bytes):
-        self.regs[REG_TIME] = (int(self.clk.t * self.hz) + self.adj) & 0xFFFF_FFFF
+        now = (int(self.clk.t * self.hz) + self.adj) & 0xFFFF_FFFF
+        self.regs[REG_TIME] = now
+        self._loop(now)
+        pop = bytes(data[:2]) == bytes([CMD_READ, REG_EVENT]) and self.queue
+        seen = len(self.writes)
         super().write(data)
+        if pop:
+            self.queue.pop(0)
+        for addr, v in self.writes[seen:]:
+            if addr == REG_CMP0:
+                self.armed_at = v
+            elif addr == REG_PW:
+                self.pw = v
+            elif addr == REG_CFG:
+                self.cfg = v
         if self._out[:1] == bytes([RSP_MAGIC]):
             self._out[1] = self.version
         if self.writes and self.writes[-1][0] == REG_ADJ and self.adj_works:
@@ -661,11 +755,11 @@ class _FakeClock:
 def qualify_selftest() -> int:
     fails = 0
 
-    def case(name, want_pass, step=None, **knobs):
+    def case(name, want_pass, step=None, loop=False, **knobs):
         nonlocal fails
         clk = _FakeClock()
         tp = Tiqora(transport=_FakeBoard(clk, **knobs))
-        ok, res = qualify(tp, 5.0, clock=clk, sleep=clk.sleep)
+        ok, res = qualify(tp, 5.0, clock=clk, sleep=clk.sleep, loop=loop)
         cause = likely_cause(res)
         good = (ok == want_pass and (step is None or any(not r[1] and r[0].startswith(step) for r in res))
                 and (cause is None if want_pass else cause is not None and cause[0] == step and cause[1]))
@@ -682,13 +776,18 @@ def qualify_selftest() -> int:
     case("an overflowed queue fails the train step", False, "train", overflow=True)
     case("a wrong clock and an overflowed queue: the clock step is the likely cause", False, "clock",
          hz=100_000_000, overflow=True)
+    case("--loopback with the jumper fitted passes", True, loop=True, jumper="good")
+    case("--loopback with no jumper fails the loop step", False, "loop", loop=True)
+    case("--loopback with falling edges stamped two ticks late fails the loop step", False, "loop",
+         loop=True, jumper="slow")
     # every step the checker runs has a hint, and runs in QUALIFY_STEPS order
     clk = _FakeClock()
-    names = [r[0].split(":")[0] for r in qualify(Tiqora(transport=_FakeBoard(clk)), 5.0, clock=clk, sleep=clk.sleep)[1]]
+    names = [r[0].split(":")[0] for r in qualify(Tiqora(transport=_FakeBoard(clk, jumper="good")), 5.0,
+                                                 clock=clk, sleep=clk.sleep, loop=True)[1]]
     good = names == list(QUALIFY_STEPS) and all(QUALIFY_HINTS.get(n) for n in names)
     fails += not good
     print(f"  {'ok  ' if good else 'FAIL'}  the steps run in QUALIFY_STEPS order, each with a hint ({', '.join(names)})")
-    print(f"\n{9 - fails} of 9 cases right")
+    print(f"\n{12 - fails} of 12 cases right")
     print("QUALIFY SELF-TEST PASSED" if fails == 0 else "QUALIFY SELF-TEST FAILED")
     return 1 if fails else 0
 
@@ -847,6 +946,8 @@ def main(argv=None) -> int:
     p.add_argument("--tol", type=float, default=0.01, help="clock tolerance (0.01 = 1%%)")
     p.add_argument("--latency", type=float, default=0.002, help="link round-trip latency, s")
     p.add_argument("--report", default="qualify_report.md")
+    p.add_argument("--loopback", action="store_true",
+                   help="also run the loop step: needs a jumper from TRIG0 (uo_out[0]) to CAP0 (ui_in[0])")
     p.add_argument("--bit", help="the bitstream on the board, for the report's hash")
     sub.add_parser("qualify-selftest", help="the qualify checker against a simulated board")
     p = sub.add_parser("freq", help="measure frequency and duty cycle on a capture pin")
@@ -886,7 +987,7 @@ def main(argv=None) -> int:
         t0 = tp.pulse_train(a.channel, period, a.n, a.width, host_latency=a.latency)
         print(f"{a.n} pulses on trigger {a.channel}, {period} ticks apart, first at tick {t0}")
     elif a.cmd == "qualify":
-        passed, results = qualify(tp, a.seconds, a.tol, host_latency=a.latency)
+        passed, results = qualify(tp, a.seconds, a.tol, host_latency=a.latency, loop=a.loopback)
         for n, ok, d in results:
             print(f"  {'PASS' if ok else 'FAIL'}  {n}  ({d})")
         cause = likely_cause(results)

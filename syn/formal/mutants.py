@@ -1,6 +1,7 @@
-"""mutants.py — break the shared timing unit (and Tiqora's register file) on purpose and check that
+"""mutants.py — break the shared timing unit (and Tiqora's register file and output-pin reset) on purpose and check that
 syn/formal/run.sh fails on every one (the proofs are not vacuous).
-Usage, from the repository root: python3 syn/formal/mutants.py"""
+Usage, from the repository root: python3 syn/formal/mutants.py
+(MUTANT_K=<text> runs only the mutants whose name contains it)."""
 import subprocess, shutil, os, sys, tempfile
 repo = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else '.')
 muts = [
@@ -23,15 +24,21 @@ muts = [
  ("register write ignores the address", "../core/tp_nregfile.sv", "(we && wa == i[3:0]) ? wd : r[i][3:0]", "(we) ? wd : r[i][3:0]"),
  ("register write lands one nibble off", "../core/tp_nregfile.sv", "r[i] <= {(we && wa == i[3:0]) ? wd : r[i][3:0], r[i][31:4]};", "r[i] <= {r[i][3:0], (we && wa == i[3:0]) ? wd : r[i][31:28], r[i][27:4]};"),
  ("x0 reads non-zero", "../core/tp_nregfile.sv", "qa = 4'd0;", "qa = r[1][3:0];"),
+ # reset_pins (syn/formal/reset_pins.txt): one clock of reset from any state
+ ("reset pins: the UART keeps sending a half-sent byte", "../periph/tp_uart.sv", "tbits <= 4'd0;\n            tsh   <= 10'h3FF;", "tbits <= tbits;\n            tsh   <= tsh;"),
+ ("reset pins: flash chip select stays where it was", "../bus/qspi_ctrl.sv", "cs_flash_n    <= 1'b1;", "cs_flash_n    <= cs_flash_n;"),
+ ("reset pins: output pins keep the program's function select", "../periph/tp_periph.sv", "gpio_sel <= 8'hFF;", "gpio_sel <= gpio_sel;"),
+ ("reset pins: bidirectional pins stay driven in reset", "../tt_um_normansrule_tiqora.sv", "assign uio_oe  = rst ? 8'h00", "assign uio_oe  = 1'b0 ? 8'h00"),
 ]
 muts = [m for m in muts if os.path.exists(f"{repo}/src/sync/{m[1]}")]   # Serial has no register file
+if not os.path.exists(f"{repo}/syn/formal/reset_pins.txt"):            # nor, yet, a reset-pins proof
+    muts = [m for m in muts if not m[0].startswith("reset pins:")]
+if os.environ.get("MUTANT_K"):                                          # MUTANT_K=reset: a subset
+    muts = [m for m in muts if os.environ["MUTANT_K"] in m[0]]
 caught = 0
 for name, f, a, b in muts:
     d = tempfile.mkdtemp(prefix="fmut_")
-    os.makedirs(d + "/src/sync"); shutil.copy(repo + "/src/tp_pkg.sv", d + "/src/")
-    if os.path.exists(repo + "/src/tp_drive.sv"): shutil.copy(repo + "/src/tp_drive.sv", d + "/src/")
-    for g in os.listdir(repo + "/src/sync"): shutil.copy(f"{repo}/src/sync/{g}", d + "/src/sync/")
-    if os.path.isdir(repo + "/src/core"): shutil.copytree(repo + "/src/core", d + "/src/core")
+    shutil.copytree(repo + "/src", d + "/src")   # the reset-pins proof reads the whole chip
     p = f"{d}/src/sync/{f}"; s = open(p).read()
     if s.count(a) != 1: print("PATTERN NOT FOUND", name); continue
     open(p, "w").write(s.replace(a, b))

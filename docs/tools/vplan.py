@@ -95,6 +95,10 @@ class Plan:
         proved = {mod for mod in re.findall(r"^(?:\[[^\]]*\] && )?prove (\w+)", run, re.M)
                   if os.path.exists(os.path.join(self.root, "src/sync", mod + ".sv"))
                   or os.path.exists(os.path.join(self.root, "src/core", mod + ".sv"))}
+        # the whole-chip reset proof: prove_reset checks the pins listed in reset_pins.txt
+        if re.search(r"^(?:\[[^\]]*\] && )?prove_reset\b", run, re.M) and \
+                os.path.exists(os.path.join(self.root, "syn/formal/reset_pins.txt")):
+            proved.add("reset_pins")
         mk = read(self.root, m["makefile"])
         eq = re.search(r"^equiv:[^\n]*\n((?:\t[^\n]*\n)+)", mk, re.M)
         equivs = set(re.findall(r"syn/(\w+)_equiv\.ys", eq.group(1))) if eq else set()
@@ -161,18 +165,20 @@ class Plan:
             for k in ("name", "what"):
                 if has_number(f.get(k, "")):
                     self.problems.append(f"feature {f['name']!r}: {k} states a number (counts are computed, not typed)")
-            for k in f.get("cells", {}):
+            for k in list(f.get("cells", {})) + list(f.get("gaps", {})) + list(f.get("na", {})):
                 if k not in keys:
                     self.problems.append(f"feature {f['name']!r}: unknown method '{k}'")
             for k in keys:
                 ids = f.get("cells", {}).get(k, [])
                 gap = f.get("gaps", {}).get(k)
-                if ids and gap:
-                    self.problems.append(f"feature {f['name']!r}, {k}: both checks and a gap")
-                if not ids and not gap:
+                na = f.get("na", {}).get(k)
+                if sum(map(bool, (ids, gap, na))) > 1:
+                    self.problems.append(f"feature {f['name']!r}, {k}: more than one of checks, a gap and not applicable")
+                if not ids and not gap and not na:
                     self.problems.append(f"feature {f['name']!r}, {k}: empty cell with no gap reason")
-                if gap and has_number(gap):
-                    self.problems.append(f"feature {f['name']!r}, {k}: gap reason states a number")
+                for what, why in (("gap", gap), ("not-applicable", na)):
+                    if why and has_number(why):
+                        self.problems.append(f"feature {f['name']!r}, {k}: {what} reason states a number")
                 for i in ids:
                     why = self.valid[k](i)
                     if why:
@@ -196,11 +202,14 @@ class Plan:
             for m in self.cfg["methods"]:
                 ids = f.get("cells", {}).get(m["key"], [])
                 cells.append({"method": m["key"], "ids": ids, "gap": f.get("gaps", {}).get(m["key"]),
+                              "na": None if ids else f.get("na", {}).get(m["key"]),
                               "mutants": self.mutants_of(m["key"], ids)})
             rows.append({"name": f["name"], "what": f.get("what", ""), "hue": f.get("hue", "evidence"), "cells": cells})
-        n_cells = sum(len(r["cells"]) for r in rows)
+        # a cell that does not apply (the feature is not in that build) is out of the count
+        n_na = sum(1 for r in rows for c in r["cells"] if c["na"])
+        n_cells = sum(len(r["cells"]) for r in rows) - n_na
         covered = sum(1 for r in rows for c in r["cells"] if c["ids"])
-        return {"methods": self.cfg["methods"], "rows": rows, "cells": n_cells, "covered": covered,
+        return {"methods": self.cfg["methods"], "rows": rows, "cells": n_cells, "covered": covered, "na": n_na,
                 "gaps": n_cells - covered, "mutants": len(self.distinct),
                 "checks": sum(len(self.universe[m["key"]]) for m in self.cfg["methods"])}
 
@@ -212,6 +221,7 @@ def markdown(plan):
            f"# {c['title']}", "", c.get("intro", ""), "",
            f"**{mx['covered']} of {mx['cells']}** feature-by-method cells are covered by at least one check; "
            f"**{mx['gaps']}** are named gaps, each with its reason. "
+           + (f"**{mx['na']}** more do not apply, each with its reason, and are not counted. " if mx["na"] else "") +
            f"The mutation scripts break the design **{mx['mutants']}** ways on purpose; "
            "the number in a cell counts the breaks its checks are known to catch.", "",
            "| feature | " + " | ".join(m["name"] for m in mx["methods"]) + " |",
@@ -223,6 +233,8 @@ def markdown(plan):
                 t = ", ".join(f"`{i}`" for i in cell["ids"])
                 if cell["mutants"]:
                     t += f" · {cell['mutants']} mutants"
+            elif cell["na"]:
+                t = f"n/a: {cell['na']}"
             else:
                 t = f"gap: {cell['gap']}"
             cells.append(t)
@@ -305,6 +317,8 @@ def mutants(root):
          lambda r: mutate(r, rung["file"], f'"{f_rung["cells"][rung["key"]][0]}"', f'"{f_rung["cells"][rung["key"]][0]}x"')),
         ("a gap loses its reason",
          lambda r: edit_cfg(r, lambda c: next(f for f in c["features"] if f["name"] == f_gap["name"])["gaps"].pop(k_gap))),
+        ("a cell is both covered and marked not applicable",
+         lambda r: edit_cfg(r, lambda c: next(f for f in c["features"] if f["name"] == f_sim["name"]).setdefault("na", {}).update({sim["key"]: "said not to apply"}))),
         ("a number is typed into a feature's description",
          lambda r: edit_cfg(r, lambda c: c["features"][0].update(what=c["features"][0].get("what", "") + " in 8 clocks"))),
         ("a check no feature claims (an orphan test)",

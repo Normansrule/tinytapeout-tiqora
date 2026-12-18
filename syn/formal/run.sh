@@ -40,5 +40,25 @@ prove sync_event_fifo syn/formal/fifo_props.svh
 prove sync_capture  syn/formal/capture_props.svh
 prove sync_capture  syn/formal/capture_props.svh +FILTW=2
 [ -f "$SRC/../core/tp_nregfile.sv" ] && prove tp_nregfile syn/formal/regfile_props.svh
+# Reset from any state, at the pins of the whole chip: a SAT check over two
+# clocks with rst_n low and every flip-flop free at the start, so the values in
+# syn/formal/reset_pins.txt hold whatever the chip was doing (a repository
+# adds that file once its pins' reset values are pinned down).
+prove_reset() {
+    top=$(sed -n 's#^read_verilog -sv src/\(tt_um_[a-z0-9_]*\)\.sv$#\1#p' syn/synth_check.ys)
+    files=$(sed -n 's#^read_verilog -sv src/##p' syn/synth_check.ys | sed "s#^#$SRC/../#" | tr '\n' ' ')
+    pins=$(grep -v '^#' syn/formal/reset_pins.txt | awk 'NF { printf "-prove %s %s ", $1, $2 }')
+    yosys -q -l "$OUT/reset.log" -p "read_verilog -sv $files; prep -top $top; flatten; memory_map; opt -fast; async2sync; dffunmap; sat -seq 2 -set-at 1 rst_n 0 -set-at 2 rst_n 0 $pins-prove-skip 1 -verify" >/dev/null 2>&1 || true
+    if grep -q 'no model found: SUCCESS' "$OUT/reset.log"; then
+        echo "  ok    reset_pins: proven (SAT, two clocks of reset from any state of $top)"
+        n=$((n + 1))
+    elif grep -q 'model found: FAIL' "$OUT/reset.log"; then
+        grep -A30 'Time Signal' "$OUT/reset.log" | grep -E 'uo_out|uio_out|uio_oe' | head -6
+        echo "FAIL  reset_pins: counterexample, a pin misses its reset value from some state"; exit 1
+    else
+        tail -5 "$OUT/reset.log"; echo "FAIL  reset_pins: Yosys"; exit 1
+    fi
+}
+[ -f syn/formal/reset_pins.txt ] && prove_reset
 echo "$n checks, 0 failures"
 echo "FORMAL PROOFS PASSED"

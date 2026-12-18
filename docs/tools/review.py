@@ -447,11 +447,15 @@ def slide_matrix(src, s):
                 chips = "".join(chip(i) for i in c["ids"])
                 mut = f'<span class="mut" title="deliberate breaks these checks catch">{c["mutants"]}&times;</span>' if c["mutants"] else ""
                 tds.append(f'<td class="cov" data-m="{esc(names[c["method"]])}">{chips}{mut}</td>')
+            elif c["na"]:
+                tds.append(f'<td class="na" data-m="{esc(names[c["method"]])}" title="{esc(c["na"])}"><span>n/a</span><small>{esc(c["na"])}</small></td>')
             else:
                 tds.append(f'<td class="gap" data-m="{esc(names[c["method"]])}" title="{esc(c["gap"])}"><span>gap</span><small>{esc(c["gap"])}</small></td>')
         rows.append(f'<tr data-hue="{esc(r["hue"])}"><th title="{esc(r["what"])}">{esc(r["name"])}</th>{"".join(tds)}</tr>')
     return (f'<p class="flow-count mx-count"><b>{mx["covered"]}</b> of {mx["cells"]} feature-by-method cells covered, '
-            f'<b class="gapn">{mx["gaps"]}</b> named gaps, <b class="mutn">{mx["mutants"]}</b> deliberate breaks '
+            f'<b class="gapn">{mx["gaps"]}</b> named gaps, '
+            + (f'{mx["na"]} not applicable, ' if mx["na"] else "") +
+            f'<b class="mutn">{mx["mutants"]}</b> deliberate breaks '
             f'that must fail a check; outlined names are cocotb tests (<code>docs/VPLAN.md</code>)</p>'
             f'<table class="matrix{" roomy" if len(mx["rows"]) <= 6 else ""}"><thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table>' + foot_note(s))
 
@@ -612,7 +616,10 @@ table.matrix .mut{display:inline-block;font:700 .78cqw/1 Mono,monospace;color:va
 table.matrix td.gap{color:var(--dim);background:repeating-linear-gradient(135deg,transparent 0 .5cqw,color-mix(in srgb,var(--line) 55%%,transparent) .5cqw 1cqw);box-shadow:inset 0 0 0 .08cqw var(--line)}
 table.matrix td.gap span{font:700 .7cqw/1 Mono,monospace;text-transform:uppercase;letter-spacing:.08em;color:var(--dim)}
 table.matrix td.gap small{display:block;font-size:.68cqw;margin-top:.1cqw;line-height:1.15}
-table.matrix.roomy{font-size:1.05cqw;flex:1}table.matrix.roomy tbody th{font-size:1.35cqw}table.matrix.roomy td.cov code{font-size:.88cqw}table.matrix.roomy td.gap small{font-size:.9cqw}table.matrix.roomy td.gap span,table.matrix.roomy .mut{font-size:.9cqw}table.matrix.roomy td{padding:.5cqw .6cqw}
+table.matrix td.na{color:var(--dim);background:transparent;box-shadow:inset 0 0 0 .08cqw var(--line)}
+table.matrix td.na span{font:700 .7cqw/1 Mono,monospace;text-transform:uppercase;letter-spacing:.08em}
+table.matrix td.na small{display:block;font-size:.68cqw;margin-top:.1cqw;line-height:1.15}
+table.matrix.roomy{font-size:1.05cqw;flex:1}table.matrix.roomy tbody th{font-size:1.35cqw}table.matrix.roomy td.cov code{font-size:.88cqw}table.matrix.roomy td.gap small,table.matrix.roomy td.na small{font-size:.9cqw}table.matrix.roomy td.na span,table.matrix.roomy td.gap span,table.matrix.roomy .mut{font-size:.9cqw}table.matrix.roomy td{padding:.5cqw .6cqw}
 .flow-count b.gapn{color:var(--dim)}.flow-count b.mutn{color:var(--h)}
 table.grid{width:100%%;border-collapse:separate;border-spacing:0 .35cqw;font-size:1.04cqw}
 table.grid th{text-align:left;font:700 .85cqw/1.2 Mono,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);padding:0 .8cqw}
@@ -686,7 +693,7 @@ table.grid tbody tr td:last-child{border-radius:0 .6cqw .6cqw 0}
   table.grid,table.grid tbody,table.grid tr,table.grid td,table.grid tbody th{display:block}
   table.matrix,table.matrix tbody,table.matrix tr,table.matrix td,table.matrix tbody th{display:block}
   table.matrix thead{display:none}table.matrix tr{margin-bottom:10px}table.matrix td{margin-top:4px}
-  table.matrix td.cov code,table.matrix .mut,table.matrix td.gap span,table.matrix td.gap small{font-size:12px}
+  table.matrix td.cov code,table.matrix .mut,table.matrix td.gap span,table.matrix td.gap small,table.matrix td.na span,table.matrix td.na small{font-size:12px}
   table.matrix td::before{content:attr(data-m);display:block;font:700 11px/1.3 Mono,monospace;text-transform:uppercase;color:var(--dim)}
   table.grid thead{display:none}table.grid tr{margin-bottom:8px}
   table.grid tbody tr td:first-child,table.grid tbody tr th:first-child{border-radius:8px 8px 0 0}
