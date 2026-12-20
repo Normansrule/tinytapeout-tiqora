@@ -12,6 +12,13 @@
 //    access clock, least significant first; 0x5A then VERSION for a ping;
 //    NAK (0x15) for anything else. One is launched whenever the transmitter
 //    is free and a reply byte is owed, and none otherwise.
+// H3 Timeout: inside a frame (after its first byte, before its last) the
+//    reference model counts the clocks with no byte since the last one. A
+//    byte on any of the first F_TIMEOUT silent clocks continues the frame;
+//    once F_TIMEOUT clocks in a row are silent the frame is gone: no
+//    access, no reply, and the next byte is a command byte. F_TIMEOUT is the
+//    contract value from the RTL header, 2^TOW clocks (21 ms at 50 MHz),
+//    written here as a plain integer count, not as the RTL's all-ones detect.
 // Host contract: the host waits for the whole reply before its next command
 // (bytes that arrive mid-reply are not modelled).
     logic f_past_ok = 1'b0;
@@ -25,17 +32,25 @@
     logic [7:0]  f_addr;
     logic [31:0] f_wd, f_rep;
     logic [2:0]  f_k, f_left;
+    localparam logic [63:0] F_TIMEOUT = 64'd1 << TOW;   // silent clocks that end a frame
+    logic [31:0] f_quiet;                                // silent clocks since the frame's last byte
     always @(*) if (f_past_ok && !rst && (f_ph == F_X || f_ph == F_R)) assume (!rx_valid);
     always @(posedge clk) begin
         if (rst) f_ph <= F_L;
+        else if ((f_ph == F_A || f_ph == F_D) && !rx_valid) begin
+            // H3: one more silent clock; the F_TIMEOUT-th drops the frame
+            if (64'(f_quiet) + 64'd1 >= F_TIMEOUT) f_ph <= F_L;
+            else f_quiet <= f_quiet + 32'd1;
+        end
         else unique case (f_ph)
-            F_L: if (rx_valid) begin
+            F_L: if (rx_valid) begin f_quiet <= 32'd0;
                 if (rx_data == 8'h01 || rx_data == 8'h02) begin f_isw <= (rx_data == 8'h01); f_ph <= F_A; end
                 else if (rx_data == 8'h03) begin f_rep <= {16'd0, VERSION, 8'h5A}; f_left <= 3'd2; f_ph <= F_R; end
                 else begin f_rep <= 32'h15; f_left <= 3'd1; f_ph <= F_R; end
             end
-            F_A: if (rx_valid) begin f_addr <= rx_data; f_k <= 3'd0; f_ph <= f_isw ? F_D : F_X; end
+            F_A: if (rx_valid) begin f_quiet <= 32'd0; f_addr <= rx_data; f_k <= 3'd0; f_ph <= f_isw ? F_D : F_X; end
             F_D: if (rx_valid) begin
+                f_quiet <= 32'd0;
                 f_wd[8 * f_k[1:0] +: 8] <= rx_data;
                 f_k <= f_k + 3'd1;
                 if (f_k == 3'd3) f_ph <= F_X;
@@ -55,8 +70,9 @@
         // what makes it inductive
         assert (f_ph <= F_R);
         if (f_ph == F_L) assert (state == H_CMD);
+        if (f_ph == F_A || f_ph == F_D) assert (64'(f_quiet) < F_TIMEOUT && {32'd0, f_quiet} == 64'(idle));
         if (f_ph == F_A) assert (state == H_ADDR && is_write == f_isw);
-        if (f_ph == F_D) assert (state == H_DATA && is_write && f_k <= 3'd3 && count == 3'd4 - f_k &&
+        if (f_ph == F_D) assert (state == H_DATA && is_write && f_isw && f_k <= 3'd3 && count == 3'd4 - f_k &&
                                  reg_addr == f_addr[3:0] &&
                                  (({32'd0, payload} >> (6'd32 - {f_k, 3'b000})) == ({32'd0, f_wd} & ((64'd1 << {f_k, 3'b000}) - 64'd1))));
         if (f_ph == F_X) assert (state == H_DO && is_write == f_isw);

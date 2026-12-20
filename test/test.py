@@ -145,6 +145,46 @@ async def test_capture_over_serial(dut):
     assert (st >> 4) & 1, "reading the event register should have popped it"
 
 
+FRAME_TIMEOUT_CLOCKS = 1 << 20      # tp_host_uart TOW = 20: 20.97 ms at 50 MHz
+
+
+@cocotb.test()
+async def test_cut_frame_timeout(dut):
+    """A host dies mid-frame and the next host's first command is still a
+    command: the chip drops the cut frame after 2^20 silent clocks."""
+    await reset(dut)
+    for b in (CMD_WRITE, REG_CFG, 0xAA):             # a write to CFG cut after 1 data byte
+        await send_byte(dut, b)
+    await Timer(FRAME_TIMEOUT_CLOCKS // 2 * CLK_NS, "ns")
+    await send_byte(dut, CMD_PING)                   # too soon: eaten as a data byte
+    try:
+        await recv_byte(dut)
+        answered = True
+    except TimeoutError:
+        answered = False
+    assert not answered, "a ping half a timeout after a cut frame should be its data"
+    await Timer((FRAME_TIMEOUT_CLOCKS + 1000) * CLK_NS, "ns")   # the host is gone
+    await send_byte(dut, CMD_PING)                   # the next host
+    r = [await recv_byte(dut), await recv_byte(dut)]
+    assert r == [RSP_MAGIC, 0x01], f"ping after the timeout answered {r}"
+    await host_write(dut, REG_CFG, 0x0000_0001)      # a whole write lands: CAP0 rising
+    dut.ui_in.value = int(dut.ui_in.value) | (1 << 0)
+    await ClockCycles(dut.clk, 20)
+    ev = await host_read(dut, REG_EVENT)
+    assert (ev >> 27) & 0x1F == 0b0_000_1, f"CAP0 rising should be queued, EVENT 0x{ev:08X}"
+
+
+@cocotb.test()
+async def test_resync_after_cut_frame(dut):
+    """tpctl.resync(), unmodified, on the RTL: after a dead host's cut frame
+    it idles past the frame timeout and the link answers."""
+    await reset(dut)
+    for b in (CMD_WRITE, REG_PW, 0x11, 0x22):        # a write cut after 2 data bytes
+        await send_byte(dut, b)
+    v = await bridge(lambda: _host(dut).resync())()
+    assert v == 0x01, f"resync() returned version {v}"
+
+
 @cocotb.test(skip=GL)   # reads the internal timebase; pins-only in GL runs
 async def test_trigger_lands_on_exact_tick(dut):
     """The claim the chip exists for, driven entirely over serial.
@@ -223,8 +263,15 @@ class _SimSerial:
             pass
         return bytes(out)
 
+    async def _idle(self, seconds):
+        await Timer(round(seconds * 1e9), "ns")
+
     def write(self, data):
         resume(self._send)(bytes(data))
+
+    def idle(self, seconds):
+        """tpctl.resync(): the line stays silent for `seconds` of sim time."""
+        resume(self._idle)(seconds)
 
     def read(self, n):
         return resume(self._recv)(n)

@@ -5,12 +5,20 @@
     python3 fuzz.py check fuzz_expect.txt fuzz_out.txt
 
 `gen` writes a random byte stream: well-formed writes, reads and pings,
-frames cut short (the next bytes then complete them, since the port has no
-timeout), and random bytes in command position. Some read and ping replies
-also get a byte sent while the chip is still replying, which the protocol
-drops. Each line of fuzz_in.txt is one byte for tb_fuzz.sv to send:
+frames cut short (the next bytes, sent at once, complete them), frames cut
+short and followed by a silence longer than the frame timeout (dropped: the
+next byte is a command), writes sent slowly with gaps under the timeout, and
+random bytes in command position. Some read and ping replies also get a byte
+sent while the chip is still replying, which the protocol drops. Each line of
+fuzz_in.txt is one byte for tb_fuzz.sv to send:
 
-    <byte hex> <reply bytes to wait for> <late byte hex, or -1>
+    <byte hex> <reply bytes to wait for> <late byte hex, or -1> <quiet bits>
+
+`quiet bits` is extra silence on the line after the byte (and its reply), in
+bit times. The bench builds the port with TOW = 10, a frame timeout of 2^10
+clocks = 64 bit times at its 16 clocks per bit; the generator only uses
+silences far from that boundary (SLOW_BITS well under it, QUIET_BITS well
+over it), so the model needs no clock-exact timing.
 
 The expected replies and register-port accesses come from the protocol
 model below, written from the wire-protocol table in tp_host_uart.sv's
@@ -20,6 +28,7 @@ header and docs/DATASHEET.md, not from the RTL:
     0x02 addr              -> read register addr&15, reply its 4 bytes, LSB first
     0x03                   -> reply 5A 01 (magic, version)
     anything else          -> reply 15
+    64+ bit times of silence inside a frame -> the frame is dropped, no reply
 
 Read values are predictable for every register but TIME (moving) and STAT
 (depends on armed deadlines): those are left unchecked ('xx'). EVENT reads
@@ -33,6 +42,9 @@ import random
 import sys
 
 VERSION = 0x01
+TIMEOUT_BITS = (1 << 10) // 16   # tb_fuzz.sv: TOW = 10, DIV = 16
+SLOW_BITS = 24                   # plus the bench's own ~15-bit gap: well under the timeout
+QUIET_BITS = 2 * TIMEOUT_BITS    # well over it
 SR_TIME, SR_EVENT, SR_STAT = 0, 1, 2
 
 
@@ -69,30 +81,42 @@ class Port:
         self.state = "CMD"
         return [0x06], ("W", self.addr, self.data)
 
+    def quiet(self, bits):
+        """The line stays idle for `bits` bit times after a byte."""
+        assert bits < TIMEOUT_BITS // 2 or bits >= 2 * TIMEOUT_BITS, "too near the timeout to model"
+        if bits >= TIMEOUT_BITS and self.state in ("ADDR", "DATA"):
+            self.state = "CMD"           # frame timeout: the cut frame is dropped
+
 
 def gen(seed, frames, inf, expf):
     rnd = random.Random(seed)
     port = Port()
     lines, replies, accesses = [], [], []
-    kinds = {"write": 0, "read": 0, "ping": 0, "junk": 0, "cut": 0, "late": 0}
+    kinds = {"write": 0, "read": 0, "ping": 0, "junk": 0, "cut": 0, "timed out": 0, "slow": 0, "late": 0}
 
-    def send(b, late_ok=True):
+    def send(b, late_ok=True, quiet=0):
         rep, acc = port.byte(b)
         late = -1
         if len(rep) >= 2 and late_ok and rnd.random() < 0.3:
             late = rnd.randrange(256)          # dropped: the port is replying
             kinds["late"] += 1
-        lines.append(f"{b:02x} {len(rep)} {late}")
+        port.quiet(quiet)
+        lines.append(f"{b:02x} {len(rep)} {late} {quiet}")
         replies.extend(rep)
         if acc:
             accesses.append(acc)
 
     for _ in range(frames):
         k = rnd.random()
+        gap = 0                                # quiet bits after each byte
+        last_gap = 0                           # and after the last one
         if k < 0.35:
             kinds["write"] += 1
             addr = rnd.randrange(256)
             frame = [1, addr] + [rnd.randrange(256) for _ in range(4)]
+            if rnd.random() < 0.15:            # a slow host: gaps under the timeout
+                kinds["slow"] += 1
+                gap = SLOW_BITS
         elif k < 0.65:
             kinds["read"] += 1
             frame = [2, rnd.randrange(256)]
@@ -103,13 +127,18 @@ def gen(seed, frames, inf, expf):
             kinds["junk"] += 1
             frame = [rnd.randrange(256)]
         else:
-            # a frame cut short: the bytes that follow complete it
-            kinds["cut"] += 1
+            # a frame cut short: the bytes that follow at once complete it;
+            # after a silence past the timeout it is dropped instead
             full = [1, rnd.randrange(256)] + [rnd.randrange(256) for _ in range(4)] \
                 if rnd.random() < 0.7 else [2, rnd.randrange(256)]
             frame = full[:rnd.randrange(1, len(full))]
-        for b in frame:
-            send(b)
+            if rnd.random() < 0.5:
+                kinds["timed out"] += 1
+                last_gap = QUIET_BITS
+            else:
+                kinds["cut"] += 1
+        for i, b in enumerate(frame):
+            send(b, quiet=last_gap if i == len(frame) - 1 else gap)
     # finish any open frame with pings until the port is back at a command
     while port.state != "CMD":
         send(3)

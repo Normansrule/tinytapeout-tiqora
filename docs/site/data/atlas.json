@@ -6,14 +6,14 @@
   "modules_um2": {
    "sync_capture": 890.9,
    "sync_compare": 6500.0,
-   "sync_event_fifo": 2655.0,
+   "sync_event_fifo": 2615.0,
    "sync_timebase": 4908.5,
    "sync_unit": 4596.9,
    "tp_drive": 0.0,
-   "tp_host_uart": 2124.5,
+   "tp_host_uart": 2697.6,
    "tp_sync_soc": 32.5,
-   "tp_uart_rx": 1204.9,
-   "tp_uart_tx": 1063.5,
+   "tp_uart_rx": 1199.9,
+   "tp_uart_tx": 1067.3,
    "tt_um_normansrule_tiqora_serial": 3.8
   },
   "sources": {
@@ -24,14 +24,14 @@
    "src/sync/sync_unit.sv": "3bb00c434bcdd053f9879807ac5365614040a1bed7c8e7ffd7cc1d3850dcc462",
    "src/tp_drive.sv": "a40d4694d3d91a675dafbbbf91b2cda0be2e31e56845b5d821a698b53fac7578",
    "src/tp_pkg.sv": "49c69ecf3f032b2b59c8796765d878d7c40c7742d6deb421dd6dd7efd326ca78",
-   "src/tp_sync_soc.sv": "afd0f381e78c834224d32fab05b61ea08e26115e823f656b7608423d85e54173",
+   "src/tp_sync_soc.sv": "9f1738eb2eebb325f0426526a4d45f7243391a7b219b656de0aa6cc970991113",
    "src/tt_um_normansrule_tiqora_serial.sv": "09a201defac0fb179034a01edc9dbbc2f4828b927dc53658c01290469dc57efb",
-   "src/uart/tp_host_uart.sv": "f264a0defd82f531c9cd04006a12c2ade98ea40d7be23430972daa3c797a4cd0",
+   "src/uart/tp_host_uart.sv": "8cdf06a8e989cd0562792979ca633ff34d707c153e268d99e2d7b99b746ea3d4",
    "src/uart/tp_uart_rx.sv": "74ac23194c71027eff9a5fa8fef0acd5eb32af71e996affae7d25d0c01bc2f1a",
    "src/uart/tp_uart_tx.sv": "32458039699f7e41740457c80a820cc7132a2366a3f64bc58ee1675d674cb49a"
   },
   "tool": "Yosys 0.33",
-  "total_hierarchical_um2": 23980.4992,
+  "total_hierarchical_um2": 24512.2592,
   "what": "sky130_fd_sc_hd cell area per module, hierarchical synthesis before placement (the flattened netlist the flow builds is smaller: synthesis optimizes across boundaries)"
  },
  "blocks": [
@@ -144,7 +144,8 @@
     "NCH": "8",
     "NCMP": "3",
     "PTRW": "1",
-    "PWW": "16"
+    "PWW": "16",
+    "TOW": "20"
    },
    "path": "tt_um_normansrule_tiqora_serial/u_soc",
    "port_notes": {
@@ -249,15 +250,16 @@
    ],
    "errors": "An unknown command byte answers NAK 0x15. Only offsets 0, 1 and 2 can be read; every other offset reads 0. A write to an offset with no register behind it (0, 1, 2, 6, 11 to 15) is acknowledged and does nothing.",
    "example": "01 04 a0 bb 0d 00 writes 0x000dbba0 into CMP0 (arms TRIG0) and the chip answers 06; 02 01 pops the oldest event and returns it in four bytes, least significant first.",
-   "ff_bits": 43,
+   "ff_bits": 63,
    "file": "src/uart/tp_host_uart.sv",
    "handshake": "Host to chip: 0x01 addr d0 d1 d2 d3 write, 0x02 addr read, 0x03 ping. Chip to host: 0x06 ACK, d0..d3, 0x5A 0x01 (magic, version), or 0x15 NAK. No flow control; one command at a time.",
    "latency": "Each byte is 10 bits of 434 clocks (86.8 us at 50 MHz). A write is 6 bytes in and 1 out; a read is 2 in and 4 out.",
-   "line": 31,
+   "line": 57,
    "module": "tp_host_uart",
    "params": {
     "DIV": "434",
     "DIVW": "9",
+    "TOW": "20",
     "VERSION": "0x1"
    },
    "path": "tt_um_normansrule_tiqora_serial/u_soc/u_host",
@@ -325,10 +327,11 @@
     "H_DO: one clock on the register port",
     "H_SEND: send the reply bytes"
    ],
-   "stall": "There is no timeout. A command cut off part way leaves the port waiting for the missing bytes, and whatever the host sends next is taken as those bytes; bytes that arrive while a reply is being sent are dropped. Only reset clears it (checked by make tour).",
+   "stall": "Frame timeout: a command cut off part way is dropped after 2^20 clocks (21 ms at 50 MHz) with no byte, and the next byte is a command again; a byte sent sooner is taken as the next missing byte. Bytes that arrive while a reply is being sent are dropped. Reset also clears it (checked by make proto and make tour).",
    "summary": "Turns bytes from the host into register reads and writes on the timing unit, with an ACK, a NAK or the data in reply.",
    "tests": [
     "uart",
+    "proto",
     "tour"
    ],
    "title": "Serial host port"
@@ -1031,7 +1034,7 @@
    "title": "Clock"
   },
   {
-   "text": "`rst_n` at the pins is active low and becomes the synchronous active-high `rst`. Reset is the only way to bring the host port back after a command was cut off half way: the port has no timeout (checked by make tour).",
+   "text": "`rst_n` at the pins is active low and becomes the synchronous active-high `rst`. Reset brings the host port back at once after a command was cut off half way (checked by make tour); without it the port drops the cut command after 2^20 clocks (21 ms at 50 MHz) with no byte (checked to the clock by make proto).",
    "title": "Reset"
   },
   {
@@ -2446,9 +2449,9 @@
    "src/sync/sync_unit.sv": "3bb00c434bcdd053f9879807ac5365614040a1bed7c8e7ffd7cc1d3850dcc462",
    "src/tp_drive.sv": "a40d4694d3d91a675dafbbbf91b2cda0be2e31e56845b5d821a698b53fac7578",
    "src/tp_pkg.sv": "49c69ecf3f032b2b59c8796765d878d7c40c7742d6deb421dd6dd7efd326ca78",
-   "src/tp_sync_soc.sv": "afd0f381e78c834224d32fab05b61ea08e26115e823f656b7608423d85e54173",
+   "src/tp_sync_soc.sv": "9f1738eb2eebb325f0426526a4d45f7243391a7b219b656de0aa6cc970991113",
    "src/tt_um_normansrule_tiqora_serial.sv": "09a201defac0fb179034a01edc9dbbc2f4828b927dc53658c01290469dc57efb",
-   "src/uart/tp_host_uart.sv": "f264a0defd82f531c9cd04006a12c2ade98ea40d7be23430972daa3c797a4cd0",
+   "src/uart/tp_host_uart.sv": "8cdf06a8e989cd0562792979ca633ff34d707c153e268d99e2d7b99b746ea3d4",
    "src/uart/tp_uart_rx.sv": "74ac23194c71027eff9a5fa8fef0acd5eb32af71e996affae7d25d0c01bc2f1a",
    "src/uart/tp_uart_tx.sv": "32458039699f7e41740457c80a820cc7132a2366a3f64bc58ee1675d674cb49a"
   },

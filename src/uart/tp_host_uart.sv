@@ -22,6 +22,32 @@
 // `addr` is a sync register offset, 0 to 10 (see tp_pkg.sv). Reading offset
 // 1 pops the event queue, exactly as it does from the core in the full chip.
 //
+// Frame timeout (contract): once a command has started (its first byte is
+// in) and before its last byte, every byte must follow the one before it
+// within 2^TOW clocks. If 2^TOW clocks in a row pass with no byte, the
+// partial frame is dropped: nothing is written, nothing is replied, and the
+// next byte is read as a command byte. A byte that arrives in time still
+// counts as the next byte of the frame, however long the frame takes.
+// Without this a host that died mid-frame left the port waiting, and the
+// next host's first command completed the dead frame (a cut write then
+// committed the new command's bytes as its data).
+//
+// Clock assumption and width: the tile runs at 50 MHz (info.yaml clock_hz),
+// and TOW = 20 gives 2^20 clocks = 20.97 ms. The timeout must outlast any gap
+// a host leaves inside one frame (a USB full-speed bridge moves data in 1 ms
+// frames; a host that writes byte by byte can sleep a 15.6 ms Windows timer
+// tick), and must expire well before a host gives up on a reply and retries
+// (tpctl.py waits 1 s). TOW = 19 (10.5 ms) misses the first bound, so 20 is
+// the narrowest power-of-two counter that meets both; at a slower clock the
+// timeout grows in proportion (105 ms at 10 MHz), still under 1 s down to
+// about 1.05 MHz.
+//
+// Cost: a TOW-bit counter cleared by every received byte, and an all-ones
+// detect: 20 flip-flops and an incrementer. It is not gated by state: it
+// also runs between frames, where nothing reads it, and every frame starts
+// with a byte that clears it (the formal proof, syn/formal/host_props.svh,
+// covers that; gating it would cost logic and change nothing).
+//
 // Area: one 32-bit register carries the write data in and the read data
 // out, because the two are never live at the same time. The register port
 // is driven combinationally during the single H_DO cycle, so it needs no
@@ -31,6 +57,7 @@
 module tp_host_uart #(
     parameter int  DIV     = 434,
     parameter int  DIVW    = 9,
+    parameter int  TOW     = 20,          // frame timeout: 2^TOW clocks with no byte
     parameter logic [7:0] VERSION = 8'h01
 ) (
     input  wire  logic        clk,
@@ -93,6 +120,17 @@ module tp_host_uart #(
 
     assign active = (state != H_CMD) || tx_busy;
 
+    // Silent clocks since the last byte. Inside a frame it reaches all ones
+    // on the 2^TOW-th silent clock, which is the timeout; a byte on that
+    // clock still wins. Only H_ADDR and H_DATA look at it.
+    logic [TOW-1:0] idle;
+    logic           timeout;
+    assign timeout = &idle;
+    always_ff @(posedge clk) begin
+        if (rst || rx_valid) idle <= '0;
+        else                 idle <= idle + 1'b1;
+    end
+
     always_ff @(posedge clk) begin
         if (rst) begin
             state    <= H_CMD;
@@ -133,6 +171,8 @@ module tp_host_uart #(
                         reg_addr <= rx_data[3:0];
                         count    <= 3'd4;
                         state    <= is_write ? H_DATA : H_DO;
+                    end else if (timeout) begin
+                        state    <= H_CMD;          // cut frame: drop it
                     end
                 end
 
@@ -143,6 +183,8 @@ module tp_host_uart #(
                         payload <= {rx_data, payload[31:8]};
                         count   <= count - 3'd1;
                         if (count == 3'd1) state <= H_DO;
+                    end else if (timeout) begin
+                        state   <= H_CMD;           // cut frame: nothing is written
                     end
                 end
 

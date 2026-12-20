@@ -13,7 +13,7 @@
  },
  "cross_cutting": [
   {"title": "Clock", "text": "One clock domain: every flip-flop runs on the tile clock `clk`, 50 MHz target (info.yaml clock_hz). The serial bit time is fixed in silicon at 434 clocks, so the baud rate is clk / 434: 115,200 at 50 MHz, 57,600 at 25 MHz."},
-  {"title": "Reset", "text": "`rst_n` at the pins is active low and becomes the synchronous active-high `rst`. Reset is the only way to bring the host port back after a command was cut off half way: the port has no timeout (checked by make tour)."},
+  {"title": "Reset", "text": "`rst_n` at the pins is active low and becomes the synchronous active-high `rst`. Reset brings the host port back at once after a command was cut off half way (checked by make tour); without it the port drops the cut command after 2^20 clocks (21 ms at 50 MHz) with no byte (checked to the clock by make proto)."},
   {"title": "Asynchronous inputs", "text": "The serial input goes through its own two-flop synchronizer in tp_uart_rx; the eight capture inputs go through the two-flop synchronizers in sync_capture. Not analyzed here: metastability rates (MTBF), pad delay and oscillator error."},
   {"title": "Not present", "text": "No CPU, no program memory, no QSPI, no security block, no debug port. The Xpulse instruction port of the shared timing unit is tied to zero; the host reaches the same functions through the register port."}
  ],
@@ -62,12 +62,12 @@
    "latency": "Each byte is 10 bits of 434 clocks (86.8 us at 50 MHz). A write is 6 bytes in and 1 out; a read is 2 in and 4 out.",
    "reset": "H_CMD, nothing pending.",
    "errors": "An unknown command byte answers NAK 0x15. Only offsets 0, 1 and 2 can be read; every other offset reads 0. A write to an offset with no register behind it (0, 1, 2, 6, 11 to 15) is acknowledged and does nothing.",
-   "stall": "There is no timeout. A command cut off part way leaves the port waiting for the missing bytes, and whatever the host sends next is taken as those bytes; bytes that arrive while a reply is being sent are dropped. Only reset clears it (checked by make tour).",
+   "stall": "Frame timeout: a command cut off part way is dropped after 2^20 clocks (21 ms at 50 MHz) with no byte, and the next byte is a command again; a byte sent sooner is taken as the next missing byte. Bytes that arrive while a reply is being sent are dropped. Reset also clears it (checked by make proto and make tour).",
    "port_notes": {
     "reg_addr": "[4] register offset: 0 TIME, 1 EVENT (pops), 2 STAT, 3 CFG, 4 CMP0, 5 CMP1, 7 PW, 8 ADJ, 9 RATE, 10 PULSE",
     "active": "[1] high while a command or reply is in progress (ACT pin)"
    },
-   "tests": ["uart", "tour"]
+   "tests": ["uart", "proto", "tour"]
   },
   "tp_uart_rx": {
    "title": "Serial receiver",

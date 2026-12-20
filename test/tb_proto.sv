@@ -14,9 +14,16 @@
 //   late      bytes that arrive while the chip is still replying are ignored
 //   loss      a third edge into the 2-deep queue is dropped and raises the
 //             sticky overflow flag; the two queued events read back in order
-//   reconnect a host that vanishes mid-command leaves the port waiting for
-//             the rest (the next command is eaten as data); reset recovers
-//             it with nothing committed and the queue and flag cleared
+//   timeout   a frame cut short is dropped once 2^TOW clocks in a row pass
+//             with no byte, so the next command is parsed as a command and
+//             nothing half received is written; a byte 2^TOW clocks after
+//             the one before (2^TOW - 1 silent clocks) still continues the
+//             frame and one clock later it does not; a slow host whose gaps
+//             stay under the timeout still gets through
+//   reconnect bytes sent before the timeout still count as the rest of the
+//             cut frame, but it never commits; after the timeout the next
+//             ping answers; reset also recovers the port, with the queue and
+//             overflow flag cleared
 //   no LATE  STAT bit 7 stays 0 after a late deadline: the flag Tiqora has
 //             is left out of this tile, which did not route with it
 //   burst     an edge that arrives while a multi-pin burst is still being
@@ -38,6 +45,9 @@ module tb_proto;
     localparam int DIVW    = 6;
     localparam int CLK_NS  = 20;
     localparam int BIT_NS  = DIV * CLK_NS;
+    localparam int TOW     = 10;               // frame timeout: 2^10 clocks, 6.4 byte times here
+    localparam int TO_CLK  = 1 << TOW;
+    localparam int TO_NS   = TO_CLK * CLK_NS;
 
     reg        clk = 1'b0, rst = 1'b1;
     reg        rx  = 1'b1;
@@ -67,7 +77,7 @@ module tb_proto;
 
     tp_sync_soc #(
         .NCH(8), .NCMP(3), .DEPTH(2), .PTRW(1),
-        .FRACW(24), .FILTW(0), .DIV(DIV), .DIVW(DIVW)
+        .FRACW(24), .FILTW(0), .DIV(DIV), .DIVW(DIVW), .TOW(TOW)
     ) dut (
         .clk(clk), .rst(rst),
         .cap_pin(cap), .trig_pin(trig),
@@ -193,6 +203,40 @@ module tb_proto;
         if (!trig[0] && trig_q[0]) fall_clk[0] = clk_n;
         trig_q = trig;
     end
+
+    // ---- clock-exact byte spacing, for the timeout boundary ----
+    // Every bit edge of send_byte lands on a falling clock edge when the
+    // byte starts on one (BIT_NS is a whole number of clocks), so the
+    // receiver's latency from start bit to rx_valid is a constant, measured
+    // here on the first byte. send_gap then starts a byte so that its
+    // rx_valid comes exactly `gap` clocks after the previous byte's, and the
+    // check reads the spacing back from the port rather than trusting it.
+    integer cyc = 0, rxv_cyc = -1, rxv_prev = -1, rx_lat = -1;
+    always @(posedge clk) begin
+        cyc = cyc + 1;
+        if (dut.u_host.rx_valid) begin rxv_prev = rxv_cyc; rxv_cyc = cyc; end
+    end
+
+    task send_at_neg(input [7:0] b);
+        integer s0, r0;
+        begin
+            @(negedge clk);
+            s0 = cyc; r0 = rxv_cyc;
+            send_byte(b);
+            while (rxv_cyc == r0) @(negedge clk);
+            if (rx_lat < 0) rx_lat = rxv_cyc - s0;
+        end
+    endtask
+
+    task send_gap(input [7:0] b, input integer gap);
+        integer r0;
+        begin
+            r0 = rxv_cyc;
+            while (cyc < r0 + gap - rx_lat) @(negedge clk);
+            send_byte(b);
+            while (rxv_cyc == r0) @(negedge clk);
+        end
+    endtask
 
     task do_ping(output logic good);
         integer n;
@@ -368,20 +412,78 @@ module tb_proto;
             "the queue is empty and overflow stays set until reset");
 
         // -------------------------------------------------------------
+        $display("\n[timeout]");
+        req0 = req_count;
+        send_byte(8'h01); send_byte(8'h07); send_byte(8'hAA);   // a write cut after 3 bytes
+        #(2 * TO_NS);                                          // the host goes quiet
+        chk(dut.u_host.state == 3'd0 && req_count == req0,
+            "a write cut after 3 bytes is dropped after the timeout: port back at a command, nothing written");
+        do_write(8'h07, 32'h1234_5678, ok);
+        chk(ok && req_count == req0 + 1 && last_addr == 4'h7 && last_we && last_wdata == 32'h1234_5678,
+            "cut frame then a good write: ACKed, and it lands whole, once (PW = 0x12345678)");
+        req0 = req_count;
+        send_byte(8'h01);                                      // a write cut after its command byte
+        #(2 * TO_NS);
+        do_ping(ok);
+        chk(ok && req_count == req0, "a write cut after its command byte is dropped: the next ping answers 5A 01");
+        send_byte(8'h02);                                      // a read cut after its command byte
+        #(2 * TO_NS);
+        do_read(8'h02, v, ok);
+        chk(ok && req_count == req0 + 1 && !last_we && last_addr == 4'h2 && v[4],
+            "a read cut after its command byte is dropped: the next read returns STAT, one access");
+        req0 = req_count;
+        send_byte(8'h01); #(TO_NS * 3 / 4); send_byte(8'h07);  // a slow host: every gap 3/4 of the timeout
+        for (i = 0; i < 4; i = i + 1) begin
+            #(TO_NS * 3 / 4);
+            send_byte(8'h11 * (i + 1));
+        end
+        settle(4, n);
+        ok = (n == 1) && (rxq[rxq_rd % 1024] === 8'h06); drop_rx();
+        chk(ok && req_count == req0 + 1 && last_wdata == 32'h4433_2211,
+            "a slow host with every gap 3/4 of the timeout still gets its write through");
+
+        // the boundary, to the clock: rx_valid to rx_valid
+        req0 = req_count;
+        send_at_neg(8'h01);
+        send_gap(8'h07, TO_CLK);
+        bad = (rxv_cyc - rxv_prev != TO_CLK);
+        for (i = 0; i < 4; i = i + 1) begin
+            send_gap(8'h21 * (i + 1), TO_CLK);
+            if (rxv_cyc - rxv_prev != TO_CLK) bad = 1;
+        end
+        settle(4, n);
+        ok = (n == 1) && (rxq[rxq_rd % 1024] === 8'h06); drop_rx();
+        chk(!bad && rx_lat > 0, "bytes spaced exactly 2^TOW clocks apart (2^TOW - 1 silent clocks), measured at the port");
+        chk(ok && req_count == req0 + 1 && last_addr == 4'h7 && last_wdata == 32'h8463_4221,
+            "a write with every byte 2^TOW clocks after the last is one frame: ACK, PW = 0x84634221");
+        req0 = req_count;
+        send_at_neg(8'h01); send_gap(8'h07, 160); send_gap(8'hAA, 160);
+        send_gap(8'h03, TO_CLK + 1);                           // 2^TOW silent clocks, then a ping
+        bad = (rxv_cyc - rxv_prev != TO_CLK + 1);
+        settle(4, n);
+        ok = (n == 2) && (rxq[rxq_rd % 1024] === 8'h5A) && (rxq[(rxq_rd + 1) % 1024] === 8'h01); drop_rx();
+        chk(!bad && ok && req_count == req0,
+            "one clock later is too late: after 2^TOW silent clocks the cut write is gone and the byte is a ping (5A 01)");
+
+        // -------------------------------------------------------------
         $display("\n[reconnection]");
         req0 = req_count;
         send_byte(8'h01); send_byte(8'h07); send_byte(8'hAA); send_byte(8'hBB);
         settle(30, n);                              // the host goes away here
-        send_byte(8'h03);                           // and comes back with a ping
+        send_byte(8'h03);                           // and comes back with a ping, before the timeout
         settle(30, n);
         chk(n == 0 && req_count == req0,
-            "a ping after a cut write is taken as its fifth byte: no reply, nothing written");
+            "a ping sent before the timeout is taken as the cut write's fifth byte: no reply, nothing written");
+        #(2 * TO_NS);
+        do_ping(ok);
+        chk(ok && req_count == req0, "after the timeout the next ping answers 5A 01 and the cut write never lands");
+        send_byte(8'h01); send_byte(8'h07); send_byte(8'hAA);  // cut again, and this time reset
         @(negedge clk) rst = 1'b1;
         repeat (4) @(negedge clk);
         rst = 1'b0;
         #(BIT_NS * 2);
         do_ping(ok);
-        chk(ok && req_count == req0, "after reset the next ping answers 5A 01 and the cut write never lands");
+        chk(ok && req_count == req0, "reset recovers a cut frame too: the next ping answers 5A 01, nothing written");
         do_read(8'h02, v, ok);
         chk(ok && v[4] && !v[6] && ovf === 1'b0, "reset also empties the queue and clears overflow");
 

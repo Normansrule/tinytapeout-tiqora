@@ -27,6 +27,7 @@ Hardware event timestamping and cycle-exact deadline triggers, controlled over a
 |---|---|
 | No CPU and no external memory: a host computer sets deadlines and reads timestamps over the Tiny Tapeout UART pins, through the demo board's USB-serial bridge | ![by design](images/badges/design.svg) (`src/tp_sync_soc.sv`) |
 | Serial port at 115,200 baud (434 clocks per bit at 50 MHz), 8 data bits, no parity, 1 stop bit, least significant byte first | ![by design](images/badges/design.svg) (`src/tp_sync_soc.sv`) |
+| Frame timeout: once a command has started, each byte must follow the one before within 2^20 clocks (20.97 ms at 50 MHz); after that many clocks with no byte the partial command is dropped, nothing is written or replied, and the next byte is a command byte | ![by design](images/badges/design.svg) (`src/tp_sync_soc.sv`, `src/uart/tp_host_uart.sv`) |
 | Ping answers `5A 01`; an unknown command byte gets one NAK (`15`) and reaches no register | ![measured](images/badges/measured.svg) (blueprint 221e220, 2026-11-28, `make -C test proto`) |
 | Host tool and library: `sw/tpctl.py`, with its own self-test | ![measured](images/badges/measured.svg) (blueprint 221e220, 2026-11-28, `make -C test tpctl`) |
 | Formal proofs (Yosys and z3, unbounded) of the timing unit and the host port's UART and protocol, and of the wave meter for every timestamp; every proof is broken by its mutants | ![measured](images/badges/measured.svg) (v28, 2026-12-20, Yosys 0.33, z3 4.8.12, `make -C test formal formal-mutants`) |
@@ -157,7 +158,7 @@ Clock cycles of the 50 MHz design clock (one timebase tick each), measured in RT
 
 | | Evidence |
 |---|---|
-| No frame timeout: a command cut short waits for its missing bytes, so the next command's bytes complete it (a ping after a cut write is taken as its fifth byte). Only reset recovers a lost frame | ![measured](images/badges/measured.svg) (blueprint 221e220, 2026-11-28, `make -C test proto`) |
+| Frame timeout: a command cut short is dropped after 2^20 clocks (20.97 ms at 50 MHz) with no byte, and the next command is read as a command and lands whole. A byte sent sooner still counts as the cut command's next byte (a ping 30 bit times after a cut write is taken as its fifth byte), so a host that has lost its place stays silent past the timeout first (`tpctl.py` `resync()`); reset also recovers at once | ![measured](images/badges/measured.svg) (v29-frame-timeout, 2026-12-20, `make -C test proto`) |
 | A write commits only when all six bytes have arrived; a cut write commits nothing | ![measured](images/badges/measured.svg) (blueprint 221e220, 2026-11-28, `make -C test proto`) |
 | Bytes sent while a reply is going out are dropped: wait for the whole reply | ![measured](images/badges/measured.svg) (blueprint 221e220, 2026-11-28, `make -C test proto`) |
 | The event queue holds 2 events; a third before a read is dropped (not delayed) and sets the sticky OVF flag | ![measured](images/badges/measured.svg) (blueprint 221e220, 2026-11-28, `make -C test proto`) |

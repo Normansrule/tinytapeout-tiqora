@@ -172,12 +172,12 @@
    "src/sync/sync_timebase.sv": "87d599d0c74435307ca6f45290b608ac9e6fee0e42ccab91e2e8dd5ba3bb32f6",
    "src/sync/sync_unit.sv": "3bb00c434bcdd053f9879807ac5365614040a1bed7c8e7ffd7cc1d3850dcc462",
    "src/tp_pkg.sv": "49c69ecf3f032b2b59c8796765d878d7c40c7742d6deb421dd6dd7efd326ca78",
-   "src/tp_sync_soc.sv": "afd0f381e78c834224d32fab05b61ea08e26115e823f656b7608423d85e54173",
+   "src/tp_sync_soc.sv": "9f1738eb2eebb325f0426526a4d45f7243391a7b219b656de0aa6cc970991113",
    "src/tt_um_normansrule_tiqora_serial.sv": "09a201defac0fb179034a01edc9dbbc2f4828b927dc53658c01290469dc57efb",
-   "src/uart/tp_host_uart.sv": "f264a0defd82f531c9cd04006a12c2ade98ea40d7be23430972daa3c797a4cd0",
+   "src/uart/tp_host_uart.sv": "8cdf06a8e989cd0562792979ca633ff34d707c153e268d99e2d7b99b746ea3d4",
    "src/uart/tp_uart_rx.sv": "74ac23194c71027eff9a5fa8fef0acd5eb32af71e996affae7d25d0c01bc2f1a",
    "src/uart/tp_uart_tx.sv": "32458039699f7e41740457c80a820cc7132a2366a3f64bc58ee1675d674cb49a",
-   "test/tb_tour.sv": "e7e7688fd56ee7bddcdf7596064093b7694f82f94b197e1b29fd842b18ecafc0"
+   "test/tb_tour.sv": "085be766d9e6411837fb82c4f78340660493a6c4a7f7127e4fb1c342aecd75b3"
   },
   "testbench": "test/tb_tour.sv"
  },

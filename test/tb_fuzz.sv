@@ -1,7 +1,8 @@
 // tb_fuzz.sv — random host traffic at the pins, judged by a separate model.
 //
 // test/fuzz.py writes a random byte stream (writes, reads, pings, cut frames,
-// random command bytes, bytes sent while the chip is replying) with the
+// cut frames left silent past the frame timeout, slow writes, random command
+// bytes, bytes sent while the chip is replying) with the
 // replies and register-port accesses its own protocol model expects. This
 // bench plays the stream into the UART pin at 8N1, waits for each reply and
 // for the line to go quiet, and logs every reply byte and every register
@@ -18,6 +19,7 @@ module tb_fuzz;
     localparam int DIVW    = 6;
     localparam int CLK_NS  = 20;
     localparam int BIT_NS  = DIV * CLK_NS;
+    localparam int TOW     = 10;      // frame timeout 2^10 clocks = 64 bit times (fuzz.py TIMEOUT_BITS)
 
     reg        clk = 1'b0, rst = 1'b1;
     reg        rx  = 1'b1;
@@ -34,7 +36,7 @@ module tb_fuzz;
 
     tp_sync_soc #(
         .NCH(8), .NCMP(3), .DEPTH(2), .PTRW(1),
-        .FRACW(24), .FILTW(0), .DIV(DIV), .DIVW(DIVW)
+        .FRACW(24), .FILTW(0), .DIV(DIV), .DIVW(DIVW), .TOW(TOW)
     ) dut (
         .clk(clk), .rst(rst),
         .cap_pin(cap), .trig_pin(trig),
@@ -107,7 +109,7 @@ module tb_fuzz;
     endtask
 
     reg [8*256:1] infile, outfile;
-    integer fd, code, nsent, want, late, target, guard;
+    integer fd, code, nsent, want, late, target, guard, quiet;
     reg [7:0] b;
     reg ok, all_ok;
 
@@ -127,8 +129,8 @@ module tb_fuzz;
         repeat (10) @(posedge clk);
 
         nsent = 0; all_ok = 1'b1;
-        code = $fscanf(fd, "%h %d %d\n", b, want, late);
-        while (code == 3 && all_ok) begin
+        code = $fscanf(fd, "%h %d %d %d\n", b, want, late, quiet);
+        while (code == 4 && all_ok) begin
             target = rx_count + want;
             send_byte(b);
             nsent = nsent + 1;
@@ -147,7 +149,8 @@ module tb_fuzz;
                 all_ok = 1'b0;
                 $display("  FAIL  byte %0d (%02x): reply did not arrive or the line never went quiet", nsent, b);
             end
-            code = $fscanf(fd, "%h %d %d\n", b, want, late);
+            #(quiet * BIT_NS);                 // extra silence on the line
+            code = $fscanf(fd, "%h %d %d %d\n", b, want, late, quiet);
         end
         $fclose(fd);
         if (all_ok) $fwrite(fo, "END\n");
