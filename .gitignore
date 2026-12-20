@@ -33,3 +33,4 @@ test/fuzz_*.log
 node_modules/
 fpga/basys3/build/
 qualify_report.md
+test/views_gl/

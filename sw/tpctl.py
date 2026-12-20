@@ -59,6 +59,15 @@ REG_PULSE = 10   # W   fire trigger channels now
 DEFAULT_BAUD = 115200          # clk_hz / 434, i.e. 50 MHz / 434
 DEFAULT_CLOCK_HZ = 50_000_000
 
+# Frame timeout (tp_host_uart.sv, TOW = 11): a command cut short is dropped
+# once the line has been silent this many chip clocks: 2^11 bit times of
+# 434 clocks, 888,832 clocks, 17.78 ms at 50 MHz.
+# A byte sent sooner still counts as the rest of the cut frame, so a host
+# that does not know where the chip's parser is (a previous host died
+# mid-frame, or a write of ours timed out) stays silent longer than this
+# before its next command: Tiqora.resync().
+FRAME_TIMEOUT_CLOCKS = 434 << 11
+
 
 class TiqoraError(RuntimeError):
     pass
@@ -270,8 +279,30 @@ class Tiqora:
             raise TiqoraError(
                 f"timed out: wanted {nreply} bytes, got {len(got)}. "
                 "Check the baud rate, the wiring, and that TX and RX are "
-                "not swapped.")
+                "not swapped; then resync() before the next command.")
         return got
+
+    def frame_timeout(self) -> float:
+        """Seconds of silence after which the chip drops a cut frame."""
+        return FRAME_TIMEOUT_CLOCKS / self.clock_hz
+
+    def resync(self) -> int:
+        """Put the chip's parser back at a command boundary, wherever an
+        earlier host left it: stay silent for 1.5 frame timeouts (the chip
+        then drops any half-received frame), discard anything the chip sent,
+        and ping. Returns the protocol version. A transport with an
+        idle(seconds) method (the cocotb bench) is asked to idle instead of
+        the host sleeping."""
+        wait = 1.5 * self.frame_timeout()
+        idle = getattr(self._io, "idle", None)
+        if idle is not None:
+            idle(wait)
+        else:
+            _time.sleep(wait)
+        flush = getattr(self._io, "reset_input_buffer", None)
+        if flush is not None:
+            flush()
+        return self.ping()
 
     def ping(self) -> int:
         """Check the link. Returns the protocol version."""
@@ -657,6 +688,14 @@ class _FakeChip:
         self.writes = []
         self._out = bytearray()
         self._in = bytearray()
+        self.idled = []
+
+    def idle(self, seconds: float):
+        """The line stays silent: past the frame timeout (at 50 MHz) a
+        half-received frame is dropped, as tp_host_uart.sv does."""
+        self.idled.append(seconds)
+        if seconds * 50_000_000 >= FRAME_TIMEOUT_CLOCKS:
+            self._in.clear()
 
     def write(self, data: bytes):
         self._in += data
@@ -905,6 +944,20 @@ def selftest() -> int:
         chk(False, "an out-of-range register is rejected")
     except ValueError:
         chk(True, "an out-of-range register is rejected")
+
+    # a host that died mid-frame: a write cut after its address and one byte
+    chk(abs(tp.frame_timeout() - 888_832 / 50e6) < 1e-12 and 0.0156 < tp.frame_timeout() < 1.0,
+        "frame timeout is 2^11 bit times, 888,832 clocks (17.78 ms at 50 MHz): over a 15.6 ms host gap, under the 1 s reply timeout")
+    n_writes = len(fake.writes)
+    fake.write(bytes([CMD_WRITE, REG_PW, 0xAA]))
+    try:
+        tp.ping()
+        chk(False, "a ping straight after a cut frame is eaten as its data")
+    except TiqoraError:
+        chk(True, "a ping straight after a cut frame is eaten as its data")
+    chk(tp.resync() == 1 and len(fake.writes) == n_writes and fake.idled[-1] >= tp.frame_timeout(),
+        "resync() stays silent past the frame timeout, then pings: nothing written")
+    chk(tp.ping() == 1, "and the link answers normally afterwards")
 
     print(f"\n{checks} checks, {failures} failures")
     print("SELF-TEST PASSED\n" if failures == 0 else "SELF-TEST FAILED\n")

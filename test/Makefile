@@ -44,6 +44,7 @@ TOPLEVEL = tb
 COCOTB_TEST_MODULES = test
 
 .PHONY: coverage formal formal-mutants equiv warnings sim lint synth area uart tour clean-sim explorer proto fuzz shared syncref syncdiff audit-mutants tpctl wave qualify targets targets-bench targets-gl blueprint review basys3
+.PHONY: views views-lockstep views-page views-mutants
 
 sim: uart proto fuzz tpctl tour shared syncref syncdiff docs
 	@echo ""
@@ -220,7 +221,7 @@ formal:
 	cd .. && sh syn/formal/run.sh
 	cd .. && python3 sw/wave_proof.py
 
-# Break the timing unit and the host port 27 ways and the wave meter 6 ways;
+# Break the timing unit and the host port 39 ways and the wave meter 6 ways;
 # every break must make `make formal` fail.
 formal-mutants:
 	cd .. && python3 syn/formal/mutants.py
@@ -295,3 +296,46 @@ qualify:
 	$(MAKE) results.xml COCOTB_TEST_FILTER=test_board_qualify
 	@! grep -q "<failure" results.xml && grep -q 'name="test_board_qualify"' results.xml \
 	  && echo "BOARD QUALIFY TESTS PASSED" || { echo "BOARD QUALIFY TESTS FAILED"; exit 1; }
+# ---- "Inside a gate" (docs/site/views.html): every view checked against the next
+# layout == transistors (KLayout LVS + an independent geometric check),
+# transistors == liberty gate (switch level, every input), gates == RTL
+# (lockstep: real host commands on the serial line, six runs), the receiver's
+# state diagram == behaviour, every link on the page resolves, the page itself
+# in a browser, and mutants that each of those checks must catch.
+# Needs: pip klayout, Icarus, node + Playwright (the page test is skipped without them).
+# seed[:option]; RESETS adds random mid-run resets (the only way the receiver
+# leaves S_DATA for S_IDLE, so the diagram's reset arrows get taken)
+# TIMEOUT cuts every 8th command short and leaves a silence near the host
+# port's 888,832-clock frame timeout, alternately just inside and just past
+# it, so the timeout's gates are compared too (that run needs its own length)
+VIEWS_RUNS = 1 2 3 4:RESETS 5:RESETS 6:RESETS 7:TIMEOUT
+VIEWS_CYCLES ?= 200000
+VIEWS_TIMEOUT_CYCLES ?= 2200000
+views: views-lockstep
+	cd .. && python3 docs/tools/views_switch.py
+	cd .. && python3 docs/tools/views_lvs.py
+	cd .. && python3 test/views/mini_lvs.py
+	cd .. && python3 docs/tools/views_build.py --check
+	cd .. && python3 test/views/check_views.py
+	$(MAKE) views-page
+	$(MAKE) views-mutants
+
+views-lockstep:
+	mkdir -p views_gl
+	rm -f views_gl/*
+	python3 views/netlist_v.py views_gl G_
+	iverilog -g2012 -o views_gl/tb_lockstep.vvp -s tb_lockstep $(RTL) views_gl/cells.v views_gl/netlist.v views/tb_lockstep.sv
+	@for r in $(VIEWS_RUNS); do \
+	  seed=$${r%%:*}; opt=""; [ "$$r" != "$$seed" ] && opt=+$${r#*:}; \
+	  cyc=$(VIEWS_CYCLES); [ "$$opt" = "+TIMEOUT" ] && cyc=$(VIEWS_TIMEOUT_CYCLES); \
+	  sh vv.sh views_gl/tb_lockstep.vvp +CYCLES=$$cyc +SEED=$$seed +FSMLOG=views_gl/fsm_$$seed.log $$opt > views_gl/run_$$seed.log 2>&1; st=$$?; \
+	  cat views_gl/run_$$seed.log; \
+	  [ $$st -eq 0 ] || exit 1; \
+	done
+	python3 views/fsm_check.py views_gl/fsm_*.log
+
+views-page:
+	@if node -e "require('playwright')" 2>/dev/null; then node views/page_test.js; else echo "views-page: Playwright not found, browser test skipped"; fi
+
+views-mutants:
+	cd .. && python3 test/views/mutants.py

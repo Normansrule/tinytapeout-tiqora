@@ -77,6 +77,7 @@ hold timing at 50 MHz at all nine corners, +4.68 ns at the slowest (GitHub run 4
 | [**Tours**](https://normansrule.github.io/tinytapeout-tiqora/tours.html) | six sequences recorded from the RTL, with play, step, scrub and captions; type your own command bytes and see the 8N1 frames and the reply |
 | [**Chip atlas**](https://normansrule.github.io/tinytapeout-tiqora/atlas.html) | every block from the elaborated RTL: ports, legal values, behaviour, tests, connections you can follow |
 | [**Physical design**](https://normansrule.github.io/tinytapeout-tiqora/physical.html) | measured cell area per block against the 1 × 2 die, and the routed 1 × 2 layout with its sign-off numbers; zoom into every wire and send a clock edge down the real clock tree |
+| [**Inside a gate**](https://normansrule.github.io/tinytapeout-tiqora/views.html) | one design at four depths, linked: the RTL, the sky130 gates synthesis made from it, any gate as transistors you can switch, and its layout; plus the serial receiver's state machine. Every view is checked against the next ([notes](docs/views/NOTES.md)) |
 | [**Evidence**](https://normansrule.github.io/tinytapeout-tiqora/evidence.html) | the ladder from RTL tests to silicon, with the command behind every rung |
 | [**Design review**](https://normansrule.github.io/tinytapeout-tiqora/review.html) | the whole chip as a slide deck in the order a tape-out course reviews one: motivation, area, timing, the tape-out and FPGA flows, the bring-up ladder, the verification plan, risks; arrow keys, O for the overview, S for the speaker view with notes and a clock, P to print |
 | [**Verification plan**](docs/VPLAN.md) | every feature against every way it is checked (simulation, formal, gate level, FPGA, bring-up), each name looked up in the real Makefiles, proofs and tests on every build; gaps are named with their reason |
@@ -106,7 +107,7 @@ Where the Tiny Tapeout tile stands on the way to silicon. Each rung needs the on
 | Stage | State | Evidence |
 |---|---|---|
 | RTL tested | ✅ done | 62 checks (30 host port; 28 framing, bad input, queue loss, reconnection and bursts; 4 timing-unit reference model), 5 cocotb tests from the pins, recorded tour 13/13 (`make -C test sim`; main 168fc84, 2026-10-27) |
-| Formally checked | ✅ done | 12 proofs. 6 bounded 8 clocks from reset then 4-induction: timebase, deadline comparator (armed and free-running), event queue, capture lanes (plain and with the glitch filter). 5 by Yosys SAT temporal induction for the host port: the UART transmitter (8N1 frames exactly, at the chip's divisor and a small one), the receiver against a ghost sender (every good frame delivered once with its byte, a bad stop bit dropped and its false restart rejected; two divisors), and the command protocol against a reference (one register access per complete command, exactly the documented reply bytes). 1 for the host software: `tpctl`'s wave meter run symbolically with z3, equal to its reference for every 27-bit timestamp over all 262,143 event sequences of up to 8 events. 27 of 27 RTL mutants and 6 of 6 wave-meter mutants caught, each by a failing proof (`make -C test formal formal-mutants`; v28, 2026-12-20, Yosys 0.33, z3 4.8.12, Python z3 5.5.0) |
+| Formally checked | ✅ done | 13 proofs. 6 bounded 8 clocks from reset then 4-induction: timebase, deadline comparator (armed and free-running), event queue, capture lanes (plain and with the glitch filter). 6 by Yosys SAT temporal induction for the host port: the UART transmitter (8N1 frames exactly, and its idle timer ticking every 16 bit times after the last received byte, at the chip's divisor and a small one), the receiver against a ghost sender (every good frame delivered once with its byte, a bad stop bit dropped and its false restart rejected; two divisors), and the command protocol against a reference (one register access per complete command, exactly the documented reply bytes, and a cut command dropped after exactly 2^TOW silent bit times, against the transmitter's idle-timer contract that its own proof covers; at the chip's TOW = 11 and at TOW = 5 with a 3-clock bit). 1 for the host software: `tpctl`'s wave meter run symbolically with z3, equal to its reference for every 27-bit timestamp over all 262,143 event sequences of up to 8 events. 39 of 39 RTL mutants and 6 of 6 wave-meter mutants caught, each by a failing proof (`make -C test formal formal-mutants`; v29-frame-timeout-small, 2026-12-20, Yosys 0.33, z3 4.8.12, Python z3 4.8.12) |
 | Synthesized | ✅ done | 21,322 µm², 458 flip-flops, 59% of the 1 × 2 die (`make -C test area`, Yosys 0.33, main 168fc84, 2026-10-27, with the cells this design's flow excludes (src/synth_exclude.cells) removed) |
 | Placed and routed | ✅ done | 1 × 2: `gds` and `gl_test` pass (GitHub run 40427835877); GitHub run 40624495043: DRC 0, LVS 0, antenna 0, 82% utilisation |
 | Timing checked | ✅ met at every corner | GitHub run 41474835620 (branch timing-speed-2 3c58720, 2026-11-02, LibreLane 3.0.14, open_pdks 8afc8346; tt-gds-action ttsky26d), 1 × 2: setup met at all nine corners at 50 MHz: +10.37 ns at the typical corner (nom_tt_025C_1v80), +4.68 ns at the slowest (max_ss_100C_1v60), so about 65 MHz at the slowest corner and 104 MHz typical (estimates from the slack); hold met everywhere (+0.113 ns worst). The run still reports max-slew warnings on 950 pins at max_ss_100C_1v60 and 45 at nom_tt_025C_1v80. Main 168fc84 had +1.43 ns at the slowest corner (GitHub run 40624495043) |
@@ -133,7 +134,8 @@ Where Tiqora-Serial stands on the way to silicon. Every ✅ and 🔄 below names
 | **Tiny Tapeout GDS and pre-flight** | `██████████` 3/3 | cell area after synthesis, before placement | ✅ | 21,322 µm², 458 flip-flops: 59% of 1x2, with the cells this design's flow excludes (src/synth_exclude.cells) removed; measured (main 168fc84, Yosys 0.33, 2026-10-27, `make -C test area`) |
 |  |  | place and route at 1x2 | ✅ | clean GDS: DRC 0, LVS 0, antenna 0, 82% utilisation; measured (src/ as on main 168fc84, LibreLane 3.0.14, open_pdks 8afc8346, `GitHub run 40624495043: gds and gl_test`) |
 |  |  | Tiny Tapeout pre-flight | ✅ | pass; measured (main 168fc84, `GitHub run 40427835877: precheck`) |
-| **sky130 timing** | `██████████` 1/1 | signoff timing after routing | ✅ | setup met at all nine corners at 50 MHz: +10.37 ns at the typical corner (nom_tt_025C_1v80), +4.68 ns at the slowest (max_ss_100C_1v60), so about 65 MHz at the slowest corner and 104 MHz typical (estimates from the slack); hold met everywhere (+0.113 ns worst). The run still reports max-slew warnings on 950 pins at max_ss_100C_1v60 and 45 at nom_tt_025C_1v80. Main 168fc84 had +1.43 ns at the slowest corner (GitHub run 40624495043); measured (branch timing-speed-2 3c58720, 2026-11-02, LibreLane 3.0.14, open_pdks 8afc8346, `GitHub run 41474835620: gds, signoff timing per corner`) |
+| **sky130 timing** | `██████████` 2/2 | signoff timing after routing | ✅ | setup met at all nine corners at 50 MHz: +10.37 ns at the typical corner (nom_tt_025C_1v80), +4.68 ns at the slowest (max_ss_100C_1v60), so about 65 MHz at the slowest corner and 104 MHz typical (estimates from the slack); hold met everywhere (+0.113 ns worst). The run still reports max-slew warnings on 950 pins at max_ss_100C_1v60 and 45 at nom_tt_025C_1v80. Main 168fc84 had +1.43 ns at the slowest corner (GitHub run 40624495043); measured (branch timing-speed-2 3c58720, 2026-11-02, LibreLane 3.0.14, open_pdks 8afc8346, `GitHub run 41474835620: gds, signoff timing per corner`) |
+|  |  | tape-out margin audit at every corner | ✅ | 7/7 gates: setup +2.087 ns at max_ss_100C_1v60, hold +0.091 ns at min_ff_n40C_1v95, DRC/LVS/antenna 0, max slew/cap/fanout 0 at all nine corners, 84.6% utilisation. v29 had 20/8/8 slow-corner slew violations (GitHub run 50592784197); the fix is fewer hold buffers after CTS (margin 0.09 ns), a second post-route design repair, then a post-route hold repair (margin 0.1 ns); measured (v29-sslew (src/config.json as on exp-sslew-n 2026-12-20), LibreLane 3.0.14, open_pdks 8afc8346, `GitHub run 50643685403: gds, python3 syn/signoff_audit.py runs/wokwi`) |
 | **Silicon** | `░░░░░░░░░░` 0/2 | shuttle submission | ⬜ | next: after a clean GDS and pre-flight |
 |  |  | first chip tested | ⬜ | next: after the shuttle returns |
 
@@ -437,7 +439,7 @@ dependencies beyond `pyserial`, and its protocol encoding is covered by a
 self-test that runs with no hardware at all:
 
 ```bash
-python3 sw/tpctl.py selftest          # 27 checks, no chip needed
+python3 sw/tpctl.py selftest          # 31 checks, no chip needed
 ```
 
 ### Command line
@@ -505,12 +507,12 @@ at an internal flip-flop.
 | Check | Result |
 |---|---|
 | `tb_uart.sv`, driving only the serial pins, including clock-rate trims of +0.5, -0.5 and 0 ticks per clock measured exactly | **36 / 36** |
-| `tb_proto.sv`, framing errors, glitches, all 253 unknown commands, partial frames, unmapped addresses, late bytes, queue loss, reconnection, bursts, STAT bit 7 (no LATE flag here), late deadlines, reply coherence, two edges in one clock | **41 / 41** |
-| `make fuzz`, random host traffic (writes, reads, pings, cut frames, random command bytes, bytes sent mid-reply) against `test/fuzz.py`'s own protocol model: every reply byte and every register access compared, about 1,000 bytes per seed; `make audit-mutants` breaks the port 3 ways for it, one of which `tb_proto` and `tb_uart` miss | **4 seeds × 5 checks** |
+| `tb_proto.sv`, framing errors, glitches, all 253 unknown commands, partial frames, the frame timeout (to the clock), unmapped addresses, late bytes, queue loss, reconnection, bursts, STAT bit 7 (no LATE flag here), late deadlines, reply coherence, two edges in one clock | **52 / 52** |
+| `make fuzz`, random host traffic (writes, reads, pings, cut frames, cut frames left silent past the frame timeout, slow writes, random command bytes, bytes sent mid-reply) against `test/fuzz.py`'s own protocol model: every reply byte and every register access compared, about 1,000 bytes per seed; `make audit-mutants` breaks the port 4 ways for it, one of which `tb_proto` and `tb_uart` miss | **4 seeds × 5 checks** |
 | `sync_model.py`, the timing unit against a Python reference model, every output on every clock, three builds, and no pin event lost without overflow | **4 / 4** |
 | `make syncdiff`, the same model on the timing unit inside the chip as the UART host port drives it in `tb_uart` and `tb_proto` (`test/sync_tap.sv`), every output on every clock; Tiqora runs it on its CPU front end | **2 / 2** |
-| `test.py` cocotb, through the Tiny Tapeout pin interface, including the host wave meter on a 120,000-clock wave measured exactly, a too-fast wave reported as `LostEdge`, a host pulse train landing every pulse on its exact tick, and the board qualification (`tpctl.py qualify`) passing on the RTL, also with a TRIG0-to-CAP0 jumper (`--loopback`) | **10 / 10** |
-| `tpctl.py selftest`, host protocol and the wave meter's decoder (wrap, lost edge, marks) and the pulse-train limit, with no hardware | **27 / 27** |
+| `test.py` cocotb, through the Tiny Tapeout pin interface, including the host wave meter on a 120,000-clock wave measured exactly, a too-fast wave reported as `LostEdge`, a host pulse train landing every pulse on its exact tick, the board qualification (`tpctl.py qualify`) passing on the RTL, also with a TRIG0-to-CAP0 jumper (`--loopback`), and a cut frame dropped after the real 888,832-clock frame timeout, by the bench and by `tpctl.py`'s `resync()` | **12 / 12** |
+| `tpctl.py selftest`, host protocol and the wave meter's decoder (wrap, lost edge, marks), the pulse-train limit and `resync()` past the frame timeout, with no hardware | **31 / 31** |
 | `make coverage`, the same benches rebuilt with Verilator 5.020: each must pass there too, and line and toggle coverage of `src/` must stay at the measured floor. The 7 unrun lines are the tied-off Xpulse port, the LATE compare this tile leaves out, and FSM `default` arms no reset state reaches | **94.8% line, 68.0% toggle** |
 | `make formal`, the timing unit proven for every input sequence (bounded 8 clocks, then 4-induction): exact counting, fire on the armed tick, pulse width, an event queue that keeps every event in order or flags overflow, a pin edge captured a constant 3 clocks later; `make formal-mutants` breaks it 16 ways | **6 / 6 proven, 16 / 16 mutants caught** |
 | Verilator `-Wall` | **clean** (two documented waivers) |
@@ -532,7 +534,8 @@ byte. Reads of offsets 3 to 15 return 0, and writes to the unmapped offsets 6 an
 acknowledged and change nothing. Only the low four address bits are decoded. A third edge into
 the 2-deep event queue is dropped and raises the overflow pin and STAT bit; the two queued events
 read back oldest first, and the flag stays set after the queue drains until reset. Reset recovers
-a link left mid-frame: nothing of the cut frame is committed and the next ping answers.
+a link left mid-frame: nothing of the cut frame is committed and the next ping answers. Without a
+reset, 2^11 silent bit times (17.8 ms) drop the cut frame on their own, and the next command lands whole.
 Tiqora's STAT bit 7 (LATE, set when a deadline fires after its tick) is not built in this chip,
 because the tile did not route with it; here bit 7 always reads 0.
 
@@ -540,10 +543,22 @@ Two limits follow from the design and are now measured rather than assumed:
 
 * **Wait for each reply.** Bytes that arrive while the chip is still sending are ignored, so a
   host that sends its next command early loses it. `tpctl.py` always waits.
-* **There is no frame timeout.** If a host stops partway through a frame, the chip keeps waiting,
-  and the next bytes it receives finish that frame. A write cut short and followed by new commands
-  commits those bytes as its data. After a host-side timeout, reset the chip, or send the missing
-  bytes of a frame you know the state of, before trusting the link again.
+* **A cut frame lasts until the frame timeout.** If a host stops partway through a command, the
+  port drops the partial command once the line has been silent for 2^11 bit times (888,832
+  clocks, 17.78 ms at 50 MHz): nothing is written, nothing is replied, and the next byte is read
+  as a command. A byte
+  sent sooner still counts as the cut command's next byte (a ping sent 30 bit times after a cut
+  write is taken as its fifth byte). So after a host-side timeout, or before talking to a link in
+  an unknown state, stay silent for longer than that before the next command: `tpctl.py`'s
+  `resync()` does (measured, v29-frame-timeout 2026-12-20: `make -C test proto` checks the
+  boundary to the clock, a byte 2^TOW bit times after the last continues the frame and one clock
+  later does not, with a small `TOW` in the bench; `make -C test formal` proves it against a
+  reference for every reachable state; cocotb `test_cut_frame_timeout` runs the real 888,832
+  clocks at the pins). The transmitter, idle for the whole of a command, lends its bit timer as a
+  16-bit-time tick, so the timeout costs a 7-bit tick counter: 459 to 466 flip-flops and 21,464 to
+  21,718 µm² of cells (measured, `make -C test area`, Yosys 0.33, v28 to v29-frame-timeout-small;
+  a 20-bit clock counter, v29-frame-timeout, measured 479 and 22,643); the 1 × 2 GDS above was
+  hardened from older source and has to be re-run.
 * **A late deadline fires at once, and nothing says it was late.** A write takes six bytes
   (26,040 clocks, about 0.5 ms, at 115,200 baud and 50 MHz), so a host cannot hit an exact tick that close. A deadline
   that has already passed when the write commits fires on the next clock, with the programmed
