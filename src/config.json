@@ -40,7 +40,7 @@
 
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",
   "PL_RESIZER_HOLD_SLACK_MARGIN": 0.09,
-  "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.15,
+  "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.1,
 
   "//": "RUN_LINTER, LINTER_INCLUDE_PDK_MODELS - Disabling the linter is not recommended!",
   "//": "TP_SKY130_DRIVE: tp_drive.sv becomes sky130_fd_sc_hd__buf_4 cells on the named long nets (see the file); simulation and FPGA builds leave it undefined.",
