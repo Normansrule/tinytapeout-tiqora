@@ -4,15 +4,15 @@
  "library": "sky130_fd_sc_hd__tt_025C_1v80.lib",
  "modules_um2": {
   "sync_capture": 890.9,
-  "sync_compare": 6500.0,
+  "sync_compare": 6476.2,
   "sync_event_fifo": 2615.0,
   "sync_timebase": 4908.5,
   "sync_unit": 4596.9,
   "tp_drive": 0.0,
-  "tp_host_uart": 2697.6,
+  "tp_host_uart": 2547.4,
   "tp_sync_soc": 32.5,
   "tp_uart_rx": 1199.9,
-  "tp_uart_tx": 1067.3,
+  "tp_uart_tx": 1046.0,
   "tt_um_normansrule_tiqora_serial": 3.8
  },
  "sources": {
@@ -23,13 +23,13 @@
   "src/sync/sync_unit.sv": "3bb00c434bcdd053f9879807ac5365614040a1bed7c8e7ffd7cc1d3850dcc462",
   "src/tp_drive.sv": "a40d4694d3d91a675dafbbbf91b2cda0be2e31e56845b5d821a698b53fac7578",
   "src/tp_pkg.sv": "49c69ecf3f032b2b59c8796765d878d7c40c7742d6deb421dd6dd7efd326ca78",
-  "src/tp_sync_soc.sv": "9f1738eb2eebb325f0426526a4d45f7243391a7b219b656de0aa6cc970991113",
+  "src/tp_sync_soc.sv": "eddc01f02112cfcd74b723e40803c6e51a39a66971e424a1feaad610ecc3b150",
   "src/tt_um_normansrule_tiqora_serial.sv": "09a201defac0fb179034a01edc9dbbc2f4828b927dc53658c01290469dc57efb",
-  "src/uart/tp_host_uart.sv": "8cdf06a8e989cd0562792979ca633ff34d707c153e268d99e2d7b99b746ea3d4",
+  "src/uart/tp_host_uart.sv": "46d448f7f07bb4cdd866a96c45f211628b0538f6d6cea5b092a827047809849b",
   "src/uart/tp_uart_rx.sv": "74ac23194c71027eff9a5fa8fef0acd5eb32af71e996affae7d25d0c01bc2f1a",
-  "src/uart/tp_uart_tx.sv": "32458039699f7e41740457c80a820cc7132a2366a3f64bc58ee1675d674cb49a"
+  "src/uart/tp_uart_tx.sv": "5a71ecae6bb3d0071571df4fed1f6db073114a4a39bd0620b96d1a3bddb7ab9c"
  },
  "tool": "Yosys 0.33",
- "total_hierarchical_um2": 24512.2592,
+ "total_hierarchical_um2": 24317.072,
  "what": "sky130_fd_sc_hd cell area per module, hierarchical synthesis before placement (the flattened netlist the flow builds is smaller: synthesis optimizes across boundaries)"
 }

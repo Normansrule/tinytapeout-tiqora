@@ -17,8 +17,13 @@
 //    byte on any of the first F_TIMEOUT silent clocks continues the frame;
 //    once F_TIMEOUT clocks in a row are silent the frame is gone: no
 //    access, no reply, and the next byte is a command byte. F_TIMEOUT is the
-//    contract value from the RTL header, 2^TOW clocks (21 ms at 50 MHz),
-//    written here as a plain integer count, not as the RTL's all-ones detect.
+//    contract value from the RTL header, 2^TOW bit times of DIV clocks
+//    (888,832 clocks, 17.78 ms at 50 MHz), written here as a plain integer
+//    count of clocks, not as the RTL's tick counter and all-ones detect.
+//    The transmitter's idle timer is free in the stub; inside a frame (where
+//    the real transmitter is idle: it only starts in H_SEND) it is assumed to
+//    keep its contract, proven on the real one in uart_tx_props.svh X2: a
+//    tick on every 16 * DIV-th clock after the last byte, and on no other.
 // Host contract: the host waits for the whole reply before its next command
 // (bytes that arrive mid-reply are not modelled).
     logic f_past_ok = 1'b0;
@@ -32,8 +37,15 @@
     logic [7:0]  f_addr;
     logic [31:0] f_wd, f_rep;
     logic [2:0]  f_k, f_left;
-    localparam logic [63:0] F_TIMEOUT = 64'd1 << TOW;   // silent clocks that end a frame
+    localparam logic [63:0] F_TIMEOUT = 64'(DIV) << TOW; // silent clocks that end a frame
     logic [31:0] f_quiet;                                // silent clocks since the frame's last byte
+    // the transmitter idle timer's contract (uart_tx_props.svh X2), inside a frame
+    localparam int F_P = 16 * DIV;
+    logic [31:0] f_tc;                                   // clocks since the last byte, modulo F_P
+    always @(posedge clk)
+        if (rst || rx_valid) f_tc <= 32'd0;
+        else f_tc <= (f_tc == 32'(F_P - 1)) ? 32'd0 : f_tc + 32'd1;
+    always @(*) if (f_past_ok && !rst && (f_ph == F_A || f_ph == F_D)) assume (to_tick == (f_tc == 32'(F_P - 1)));
     always @(*) if (f_past_ok && !rst && (f_ph == F_X || f_ph == F_R)) assume (!rx_valid);
     always @(posedge clk) begin
         if (rst) f_ph <= F_L;
@@ -70,7 +82,8 @@
         // what makes it inductive
         assert (f_ph <= F_R);
         if (f_ph == F_L) assert (state == H_CMD);
-        if (f_ph == F_A || f_ph == F_D) assert (64'(f_quiet) < F_TIMEOUT && {32'd0, f_quiet} == 64'(idle));
+        if (f_ph == F_A || f_ph == F_D) assert (64'(f_quiet) < F_TIMEOUT && f_tc < 32'(F_P) &&
+                                                {32'd0, f_quiet} == 64'(idle) * 64'(F_P) + 64'(f_tc));
         if (f_ph == F_A) assert (state == H_ADDR && is_write == f_isw);
         if (f_ph == F_D) assert (state == H_DATA && is_write && f_isw && f_k <= 3'd3 && count == 3'd4 - f_k &&
                                  reg_addr == f_addr[3:0] &&

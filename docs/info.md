@@ -294,7 +294,7 @@ at an internal flip-flop.
 |---|---|
 | `tb_uart.sv`, driving only the serial pins | **30 / 30** |
 | `tb_proto.sv`, framing errors, glitches, all 253 unknown commands, partial frames, unmapped addresses, late bytes, queue loss, reconnection, bursts, late deadlines, reply coherence | **35 / 35** |
-| `test.py` cocotb, through the Tiny Tapeout pin interface, including the host wave meter on a 120,000-clock wave measured exactly, a too-fast wave reported as `LostEdge`, a host pulse train landing every pulse on its exact tick, the board qualification (`tpctl.py qualify`) passing on the RTL, also with a TRIG0-to-CAP0 jumper (`--loopback`), and a cut frame dropped after the real 2^20-clock frame timeout, by the bench and by `tpctl.py`'s `resync()` | **12 / 12** |
+| `test.py` cocotb, through the Tiny Tapeout pin interface, including the host wave meter on a 120,000-clock wave measured exactly, a too-fast wave reported as `LostEdge`, a host pulse train landing every pulse on its exact tick, the board qualification (`tpctl.py qualify`) passing on the RTL, also with a TRIG0-to-CAP0 jumper (`--loopback`), and a cut frame dropped after the real 888,832-clock frame timeout, by the bench and by `tpctl.py`'s `resync()` | **12 / 12** |
 | `tpctl.py selftest`, host protocol with no hardware | **18 / 18** |
 | Verilator `-Wall` | **clean** (two documented waivers) |
 | Yosys elaboration | **passes, no latches** |
@@ -318,17 +318,20 @@ Two limits follow from the design and are now measured rather than assumed:
 * **Wait for each reply.** Bytes that arrive while the chip is still sending are ignored, so a
   host that sends its next command early loses it. `tpctl.py` always waits.
 * **A cut frame lasts until the frame timeout.** If a host stops partway through a command, the
-  port drops the partial command once the line has been silent for 2^20 clocks (20.97 ms at
-  50 MHz): nothing is written, nothing is replied, and the next byte is read as a command. A byte
+  port drops the partial command once the line has been silent for 2^11 bit times (888,832
+  clocks, 17.78 ms at 50 MHz): nothing is written, nothing is replied, and the next byte is read
+  as a command. A byte
   sent sooner still counts as the cut command's next byte (a ping sent 30 bit times after a cut
   write is taken as its fifth byte). So after a host-side timeout, or before talking to a link in
   an unknown state, stay silent for longer than that before the next command: `tpctl.py`'s
   `resync()` does (measured, v29-frame-timeout 2026-12-20: `make -C test proto` checks the
-  boundary to the clock, a byte 2^20 clocks after the last continues the frame and one clock
+  boundary to the clock, a byte 2^TOW bit times after the last continues the frame and one clock
   later does not, with a small `TOW` in the bench; `make -C test formal` proves it against a
-  reference for every reachable state; cocotb `test_cut_frame_timeout` runs the real 2^20 clocks
-  at the pins). It costs a 20-bit counter: 459 to 479 flip-flops and 21,464 to 22,643 µm² of cells
-  (measured, `make -C test area`, Yosys 0.33, v28 to v29-frame-timeout); the 1 × 2 GDS above was
+  reference for every reachable state; cocotb `test_cut_frame_timeout` runs the real 888,832
+  clocks at the pins). The transmitter, idle for the whole of a command, lends its bit timer as a
+  16-bit-time tick, so the timeout costs a 7-bit tick counter: 459 to 466 flip-flops and 21,464 to
+  21,718 µm² of cells (measured, `make -C test area`, Yosys 0.33, v28 to v29-frame-timeout-small;
+  a 20-bit clock counter, v29-frame-timeout, measured 479 and 22,643); the 1 × 2 GDS above was
   hardened from older source and has to be re-run.
 
 What has *not* been done yet: a run on a real Basys 3. The area has been measured against the real

@@ -145,13 +145,14 @@ async def test_capture_over_serial(dut):
     assert (st >> 4) & 1, "reading the event register should have popped it"
 
 
-FRAME_TIMEOUT_CLOCKS = 1 << 20      # tp_host_uart TOW = 20: 20.97 ms at 50 MHz
+FRAME_TIMEOUT_CLOCKS = 434 << 11    # tp_host_uart TOW = 11: 2^11 bit times of 434 clocks, 17.78 ms at 50 MHz
 
 
 @cocotb.test()
 async def test_cut_frame_timeout(dut):
     """A host dies mid-frame and the next host's first command is still a
-    command: the chip drops the cut frame after 2^20 silent clocks."""
+    command: the chip drops the cut frame after 2^11 silent bit times
+    (888,832 clocks)."""
     await reset(dut)
     for b in (CMD_WRITE, REG_CFG, 0xAA):             # a write to CFG cut after 1 data byte
         await send_byte(dut, b)

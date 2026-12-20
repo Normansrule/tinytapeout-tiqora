@@ -220,7 +220,7 @@ formal:
 	cd .. && sh syn/formal/run.sh
 	cd .. && python3 sw/wave_proof.py
 
-# Break the timing unit and the host port 27 ways and the wave meter 6 ways;
+# Break the timing unit and the host port 39 ways and the wave meter 6 ways;
 # every break must make `make formal` fail.
 formal-mutants:
 	cd .. && python3 syn/formal/mutants.py

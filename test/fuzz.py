@@ -15,8 +15,8 @@ fuzz_in.txt is one byte for tb_fuzz.sv to send:
     <byte hex> <reply bytes to wait for> <late byte hex, or -1> <quiet bits>
 
 `quiet bits` is extra silence on the line after the byte (and its reply), in
-bit times. The bench builds the port with TOW = 10, a frame timeout of 2^10
-clocks = 64 bit times at its 16 clocks per bit; the generator only uses
+bit times. The bench builds the port with TOW = 6, a frame timeout of 2^6
+bit times = 1024 clocks at its 16 clocks per bit; the generator only uses
 silences far from that boundary (SLOW_BITS well under it, QUIET_BITS well
 over it), so the model needs no clock-exact timing.
 
@@ -42,7 +42,7 @@ import random
 import sys
 
 VERSION = 0x01
-TIMEOUT_BITS = (1 << 10) // 16   # tb_fuzz.sv: TOW = 10, DIV = 16
+TIMEOUT_BITS = 1 << 6           # tb_fuzz.sv: TOW = 6 (2^TOW bit times), DIV = 16
 SLOW_BITS = 24                   # plus the bench's own ~15-bit gap: well under the timeout
 QUIET_BITS = 2 * TIMEOUT_BITS    # well over it
 SR_TIME, SR_EVENT, SR_STAT = 0, 1, 2

@@ -5,15 +5,15 @@
   "library": "sky130_fd_sc_hd__tt_025C_1v80.lib",
   "modules_um2": {
    "sync_capture": 890.9,
-   "sync_compare": 6500.0,
+   "sync_compare": 6476.2,
    "sync_event_fifo": 2615.0,
    "sync_timebase": 4908.5,
    "sync_unit": 4596.9,
    "tp_drive": 0.0,
-   "tp_host_uart": 2697.6,
+   "tp_host_uart": 2547.4,
    "tp_sync_soc": 32.5,
    "tp_uart_rx": 1199.9,
-   "tp_uart_tx": 1067.3,
+   "tp_uart_tx": 1046.0,
    "tt_um_normansrule_tiqora_serial": 3.8
   },
   "sources": {
@@ -24,14 +24,14 @@
    "src/sync/sync_unit.sv": "3bb00c434bcdd053f9879807ac5365614040a1bed7c8e7ffd7cc1d3850dcc462",
    "src/tp_drive.sv": "a40d4694d3d91a675dafbbbf91b2cda0be2e31e56845b5d821a698b53fac7578",
    "src/tp_pkg.sv": "49c69ecf3f032b2b59c8796765d878d7c40c7742d6deb421dd6dd7efd326ca78",
-   "src/tp_sync_soc.sv": "9f1738eb2eebb325f0426526a4d45f7243391a7b219b656de0aa6cc970991113",
+   "src/tp_sync_soc.sv": "eddc01f02112cfcd74b723e40803c6e51a39a66971e424a1feaad610ecc3b150",
    "src/tt_um_normansrule_tiqora_serial.sv": "09a201defac0fb179034a01edc9dbbc2f4828b927dc53658c01290469dc57efb",
-   "src/uart/tp_host_uart.sv": "8cdf06a8e989cd0562792979ca633ff34d707c153e268d99e2d7b99b746ea3d4",
+   "src/uart/tp_host_uart.sv": "46d448f7f07bb4cdd866a96c45f211628b0538f6d6cea5b092a827047809849b",
    "src/uart/tp_uart_rx.sv": "74ac23194c71027eff9a5fa8fef0acd5eb32af71e996affae7d25d0c01bc2f1a",
-   "src/uart/tp_uart_tx.sv": "32458039699f7e41740457c80a820cc7132a2366a3f64bc58ee1675d674cb49a"
+   "src/uart/tp_uart_tx.sv": "5a71ecae6bb3d0071571df4fed1f6db073114a4a39bd0620b96d1a3bddb7ab9c"
   },
   "tool": "Yosys 0.33",
-  "total_hierarchical_um2": 24512.2592,
+  "total_hierarchical_um2": 24317.072,
   "what": "sky130_fd_sc_hd cell area per module, hierarchical synthesis before placement (the flattened netlist the flow builds is smaller: synthesis optimizes across boundaries)"
  },
  "blocks": [
@@ -145,7 +145,7 @@
     "NCMP": "3",
     "PTRW": "1",
     "PWW": "16",
-    "TOW": "20"
+    "TOW": "11"
    },
    "path": "tt_um_normansrule_tiqora_serial/u_soc",
    "port_notes": {
@@ -250,16 +250,16 @@
    ],
    "errors": "An unknown command byte answers NAK 0x15. Only offsets 0, 1 and 2 can be read; every other offset reads 0. A write to an offset with no register behind it (0, 1, 2, 6, 11 to 15) is acknowledged and does nothing.",
    "example": "01 04 a0 bb 0d 00 writes 0x000dbba0 into CMP0 (arms TRIG0) and the chip answers 06; 02 01 pops the oldest event and returns it in four bytes, least significant first.",
-   "ff_bits": 63,
+   "ff_bits": 50,
    "file": "src/uart/tp_host_uart.sv",
    "handshake": "Host to chip: 0x01 addr d0 d1 d2 d3 write, 0x02 addr read, 0x03 ping. Chip to host: 0x06 ACK, d0..d3, 0x5A 0x01 (magic, version), or 0x15 NAK. No flow control; one command at a time.",
    "latency": "Each byte is 10 bits of 434 clocks (86.8 us at 50 MHz). A write is 6 bytes in and 1 out; a read is 2 in and 4 out.",
-   "line": 57,
+   "line": 68,
    "module": "tp_host_uart",
    "params": {
     "DIV": "434",
     "DIVW": "9",
-    "TOW": "20",
+    "TOW": "11",
     "VERSION": "0x1"
    },
    "path": "tt_um_normansrule_tiqora_serial/u_soc/u_host",
@@ -327,7 +327,7 @@
     "H_DO: one clock on the register port",
     "H_SEND: send the reply bytes"
    ],
-   "stall": "Frame timeout: a command cut off part way is dropped after 2^20 clocks (21 ms at 50 MHz) with no byte, and the next byte is a command again; a byte sent sooner is taken as the next missing byte. Bytes that arrive while a reply is being sent are dropped. Reset also clears it (checked by make proto and make tour).",
+   "stall": "Frame timeout: a command cut off part way is dropped after 2^11 bit times (17.8 ms at 50 MHz) with no byte, and the next byte is a command again; a byte sent sooner is taken as the next missing byte. Bytes that arrive while a reply is being sent are dropped. Reset also clears it (checked by make proto and make tour).",
    "summary": "Turns bytes from the host into register reads and writes on the timing unit, with an ACK, a NAK or the data in reply.",
    "tests": [
     "uart",
@@ -412,7 +412,7 @@
    "file": "src/uart/tp_uart_tx.sv",
    "handshake": "start while busy is low.",
    "latency": "10 bit times per byte.",
-   "line": 8,
+   "line": 20,
    "module": "tp_uart_tx",
    "params": {
     "DIV": "434",
@@ -451,6 +451,16 @@
     {
      "dir": "output",
      "name": "busy",
+     "width": 1
+    },
+    {
+     "dir": "input",
+     "name": "sync",
+     "width": 1
+    },
+    {
+     "dir": "output",
+     "name": "tick",
      "width": 1
     }
    ],
@@ -1034,7 +1044,7 @@
    "title": "Clock"
   },
   {
-   "text": "`rst_n` at the pins is active low and becomes the synchronous active-high `rst`. Reset brings the host port back at once after a command was cut off half way (checked by make tour); without it the port drops the cut command after 2^20 clocks (21 ms at 50 MHz) with no byte (checked to the clock by make proto).",
+   "text": "`rst_n` at the pins is active low and becomes the synchronous active-high `rst`. Reset brings the host port back at once after a command was cut off half way (checked by make tour); without it the port drops the cut command after 2^11 bit times (17.8 ms at 50 MHz) with no byte (checked to the clock by make proto).",
    "title": "Reset"
   },
   {
@@ -1997,6 +2007,26 @@
    "drivers": [
     {
      "bits": 1,
+     "block": "tt_um_normansrule_tiqora_serial/u_soc/u_host/u_rx",
+     "port": "valid"
+    }
+   ],
+   "in": "tt_um_normansrule_tiqora_serial/u_soc/u_host",
+   "loads": [
+    {
+     "bits": 1,
+     "block": "tt_um_normansrule_tiqora_serial/u_soc/u_host/u_tx",
+     "port": "sync"
+    }
+   ],
+   "net": "rx_valid",
+   "width": 1
+  },
+  {
+   "const_bits": 0,
+   "drivers": [
+    {
+     "bits": 1,
      "block": "tt_um_normansrule_tiqora_serial/u_soc/u_host/u_tx",
      "port": "tx_pin"
     }
@@ -2449,11 +2479,11 @@
    "src/sync/sync_unit.sv": "3bb00c434bcdd053f9879807ac5365614040a1bed7c8e7ffd7cc1d3850dcc462",
    "src/tp_drive.sv": "a40d4694d3d91a675dafbbbf91b2cda0be2e31e56845b5d821a698b53fac7578",
    "src/tp_pkg.sv": "49c69ecf3f032b2b59c8796765d878d7c40c7742d6deb421dd6dd7efd326ca78",
-   "src/tp_sync_soc.sv": "9f1738eb2eebb325f0426526a4d45f7243391a7b219b656de0aa6cc970991113",
+   "src/tp_sync_soc.sv": "eddc01f02112cfcd74b723e40803c6e51a39a66971e424a1feaad610ecc3b150",
    "src/tt_um_normansrule_tiqora_serial.sv": "09a201defac0fb179034a01edc9dbbc2f4828b927dc53658c01290469dc57efb",
-   "src/uart/tp_host_uart.sv": "8cdf06a8e989cd0562792979ca633ff34d707c153e268d99e2d7b99b746ea3d4",
+   "src/uart/tp_host_uart.sv": "46d448f7f07bb4cdd866a96c45f211628b0538f6d6cea5b092a827047809849b",
    "src/uart/tp_uart_rx.sv": "74ac23194c71027eff9a5fa8fef0acd5eb32af71e996affae7d25d0c01bc2f1a",
-   "src/uart/tp_uart_tx.sv": "32458039699f7e41740457c80a820cc7132a2366a3f64bc58ee1675d674cb49a"
+   "src/uart/tp_uart_tx.sv": "5a71ecae6bb3d0071571df4fed1f6db073114a4a39bd0620b96d1a3bddb7ab9c"
   },
   "tool": "Yosys 0.33"
  },

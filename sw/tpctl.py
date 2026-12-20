@@ -59,13 +59,14 @@ REG_PULSE = 10   # W   fire trigger channels now
 DEFAULT_BAUD = 115200          # clk_hz / 434, i.e. 50 MHz / 434
 DEFAULT_CLOCK_HZ = 50_000_000
 
-# Frame timeout (tp_host_uart.sv, TOW = 20): a command cut short is dropped
-# once the line has been silent this many chip clocks, 20.97 ms at 50 MHz.
+# Frame timeout (tp_host_uart.sv, TOW = 11): a command cut short is dropped
+# once the line has been silent this many chip clocks: 2^11 bit times of
+# 434 clocks, 888,832 clocks, 17.78 ms at 50 MHz.
 # A byte sent sooner still counts as the rest of the cut frame, so a host
 # that does not know where the chip's parser is (a previous host died
 # mid-frame, or a write of ours timed out) stays silent longer than this
 # before its next command: Tiqora.resync().
-FRAME_TIMEOUT_CLOCKS = 1 << 20
+FRAME_TIMEOUT_CLOCKS = 434 << 11
 
 
 class TiqoraError(RuntimeError):
@@ -945,8 +946,8 @@ def selftest() -> int:
         chk(True, "an out-of-range register is rejected")
 
     # a host that died mid-frame: a write cut after its address and one byte
-    chk(abs(tp.frame_timeout() - (1 << 20) / 50e6) < 1e-12 and tp.frame_timeout() < 1.0,
-        "frame timeout is 2^20 clocks (20.97 ms at 50 MHz), under the 1 s reply timeout")
+    chk(abs(tp.frame_timeout() - 888_832 / 50e6) < 1e-12 and 0.0156 < tp.frame_timeout() < 1.0,
+        "frame timeout is 2^11 bit times, 888,832 clocks (17.78 ms at 50 MHz): over a 15.6 ms host gap, under the 1 s reply timeout")
     n_writes = len(fake.writes)
     fake.write(bytes([CMD_WRITE, REG_PW, 0xAA]))
     try:

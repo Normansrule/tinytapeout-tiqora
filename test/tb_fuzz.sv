@@ -19,7 +19,7 @@ module tb_fuzz;
     localparam int DIVW    = 6;
     localparam int CLK_NS  = 20;
     localparam int BIT_NS  = DIV * CLK_NS;
-    localparam int TOW     = 10;      // frame timeout 2^10 clocks = 64 bit times (fuzz.py TIMEOUT_BITS)
+    localparam int TOW     = 6;       // frame timeout 2^6 bit times = 1024 clocks (fuzz.py TIMEOUT_BITS)
 
     reg        clk = 1'b0, rst = 1'b1;
     reg        rx  = 1'b1;

@@ -185,7 +185,7 @@ module tb_tour;
         chk(ok && r == 8'h15, "unknown command 0x7E answers NAK 0x15");
 
         // a write cut off after its address and one data byte: the port
-        // waits for the other three, up to its 2^20-clock (21 ms) frame
+        // waits for the other three, up to its 888,832-clock (17.8 ms) frame
         // timeout, far longer than this tour lasts
         send_byte(8'h01); send_byte(8'h07); send_byte(8'h20);
         recv_byte(r, ok, 40);

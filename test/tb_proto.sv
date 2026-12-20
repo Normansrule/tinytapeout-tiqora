@@ -14,12 +14,13 @@
 //   late      bytes that arrive while the chip is still replying are ignored
 //   loss      a third edge into the 2-deep queue is dropped and raises the
 //             sticky overflow flag; the two queued events read back in order
-//   timeout   a frame cut short is dropped once 2^TOW clocks in a row pass
-//             with no byte, so the next command is parsed as a command and
-//             nothing half received is written; a byte 2^TOW clocks after
-//             the one before (2^TOW - 1 silent clocks) still continues the
-//             frame and one clock later it does not; a slow host whose gaps
-//             stay under the timeout still gets through
+//   timeout   a frame cut short is dropped once 2^TOW bit times (TO_CLK =
+//             DIV << TOW clocks) in a row pass with no byte, so the next
+//             command is parsed as a command and nothing half received is
+//             written; a byte TO_CLK clocks after the one before (TO_CLK - 1
+//             silent clocks) still continues the frame and one clock later
+//             it does not, whatever the byte before it arrived at; a slow
+//             host whose gaps stay under the timeout still gets through
 //   reconnect bytes sent before the timeout still count as the rest of the
 //             cut frame, but it never commits; after the timeout the next
 //             ping answers; reset also recovers the port, with the queue and
@@ -45,8 +46,8 @@ module tb_proto;
     localparam int DIVW    = 6;
     localparam int CLK_NS  = 20;
     localparam int BIT_NS  = DIV * CLK_NS;
-    localparam int TOW     = 10;               // frame timeout: 2^10 clocks, 6.4 byte times here
-    localparam int TO_CLK  = 1 << TOW;
+    localparam int TOW     = 6;                // frame timeout: 2^6 bit times = 1024 clocks, 6.4 byte times here
+    localparam int TO_CLK  = DIV << TOW;
     localparam int TO_NS   = TO_CLK * CLK_NS;
 
     reg        clk = 1'b0, rst = 1'b1;
@@ -453,17 +454,36 @@ module tb_proto;
         end
         settle(4, n);
         ok = (n == 1) && (rxq[rxq_rd % 1024] === 8'h06); drop_rx();
-        chk(!bad && rx_lat > 0, "bytes spaced exactly 2^TOW clocks apart (2^TOW - 1 silent clocks), measured at the port");
+        chk(!bad && rx_lat > 0, "bytes spaced exactly TO_CLK = 2^TOW bit times apart (TO_CLK - 1 silent clocks), measured at the port");
         chk(ok && req_count == req0 + 1 && last_addr == 4'h7 && last_wdata == 32'h8463_4221,
-            "a write with every byte 2^TOW clocks after the last is one frame: ACK, PW = 0x84634221");
+            "a write with every byte TO_CLK clocks after the last is one frame: ACK, PW = 0x84634221");
         req0 = req_count;
         send_at_neg(8'h01); send_gap(8'h07, 160); send_gap(8'hAA, 160);
-        send_gap(8'h03, TO_CLK + 1);                           // 2^TOW silent clocks, then a ping
+        send_gap(8'h03, TO_CLK + 1);                           // TO_CLK silent clocks, then a ping
         bad = (rxv_cyc - rxv_prev != TO_CLK + 1);
         settle(4, n);
         ok = (n == 2) && (rxq[rxq_rd % 1024] === 8'h5A) && (rxq[(rxq_rd + 1) % 1024] === 8'h01); drop_rx();
         chk(!bad && ok && req_count == req0,
-            "one clock later is too late: after 2^TOW silent clocks the cut write is gone and the byte is a ping (5A 01)");
+            "one clock later is too late: after TO_CLK silent clocks the cut write is gone and the byte is a ping (5A 01)");
+        // the same two edges after bytes at spacings that are not whole bit
+        // times: the count starts from the last byte, whatever its phase
+        req0 = req_count;
+        send_at_neg(8'h01); send_gap(8'h07, 163); send_gap(8'h5A, TO_CLK);
+        bad = (rxv_cyc - rxv_prev != TO_CLK);
+        send_gap(8'h6B, 171); send_gap(8'h7C, 189); send_gap(8'h8D, TO_CLK);
+        if (rxv_cyc - rxv_prev != TO_CLK) bad = 1;
+        settle(4, n);
+        ok = (n == 1) && (rxq[rxq_rd % 1024] === 8'h06); drop_rx();
+        chk(!bad && ok && req_count == req0 + 1 && last_addr == 4'h7 && last_wdata == 32'h8D7C_6B5A,
+            "after bytes 163, 171 and 189 clocks apart, a byte TO_CLK clocks after the last still continues the write: ACK, PW = 0x8D7C6B5A");
+        req0 = req_count;
+        send_at_neg(8'h01); send_gap(8'h07, 167); send_gap(8'hAA, 181);
+        send_gap(8'h03, TO_CLK + 1);
+        bad = (rxv_cyc - rxv_prev != TO_CLK + 1);
+        settle(4, n);
+        ok = (n == 2) && (rxq[rxq_rd % 1024] === 8'h5A) && (rxq[(rxq_rd + 1) % 1024] === 8'h01); drop_rx();
+        chk(!bad && ok && req_count == req0,
+            "after bytes 167 and 181 clocks apart, TO_CLK silent clocks still drop the cut write: the byte is a ping (5A 01)");
 
         // -------------------------------------------------------------
         $display("\n[reconnection]");

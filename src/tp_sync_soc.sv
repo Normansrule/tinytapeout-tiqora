@@ -27,7 +27,7 @@ module tp_sync_soc #(
     parameter bit LATE  = 1'b0,
     parameter int DIV   = 434,     // baud = clk_hz / DIV; 115200 at 50 MHz
     parameter int DIVW  = 9,
-    parameter int TOW   = 20       // host frame timeout: 2^TOW clocks, 21 ms at 50 MHz
+    parameter int TOW   = 11       // host frame timeout: 2^TOW bit times, 17.78 ms at 50 MHz
 ) (
     input  wire  logic            clk,
     input  wire  logic            rst,
