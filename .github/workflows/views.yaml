@@ -3,7 +3,8 @@ name: views
 # The "Inside a gate" page (docs/site/views.html) and every check behind it:
 # layout == transistors (KLayout LVS + a geometric check), transistors == the
 # liberty gate (switch level, every input), the gate netlist == the RTL
-# (lockstep, six runs of real host commands, three with random resets), the
+# (lockstep, seven runs of real host commands, three with random resets, one
+# with frames cut short around the host port's frame timeout), the
 # serial receiver's state diagram == behaviour, every link on the page, the
 # page in a browser, and the mutants each of those checks must catch. The PDK
 # is not needed: docs/views/*.json hold what docs/tools/views_synth.py took

@@ -305,8 +305,12 @@ qualify:
 # Needs: pip klayout, Icarus, node + Playwright (the page test is skipped without them).
 # seed[:option]; RESETS adds random mid-run resets (the only way the receiver
 # leaves S_DATA for S_IDLE, so the diagram's reset arrows get taken)
-VIEWS_RUNS = 1 2 3 4:RESETS 5:RESETS 6:RESETS
+# TIMEOUT cuts every 8th command short and leaves a silence near the host
+# port's 888,832-clock frame timeout, alternately just inside and just past
+# it, so the timeout's gates are compared too (that run needs its own length)
+VIEWS_RUNS = 1 2 3 4:RESETS 5:RESETS 6:RESETS 7:TIMEOUT
 VIEWS_CYCLES ?= 200000
+VIEWS_TIMEOUT_CYCLES ?= 2200000
 views: views-lockstep
 	cd .. && python3 docs/tools/views_switch.py
 	cd .. && python3 docs/tools/views_lvs.py
@@ -323,7 +327,8 @@ views-lockstep:
 	iverilog -g2012 -o views_gl/tb_lockstep.vvp -s tb_lockstep $(RTL) views_gl/cells.v views_gl/netlist.v views/tb_lockstep.sv
 	@for r in $(VIEWS_RUNS); do \
 	  seed=$${r%%:*}; opt=""; [ "$$r" != "$$seed" ] && opt=+$${r#*:}; \
-	  sh vv.sh views_gl/tb_lockstep.vvp +CYCLES=$(VIEWS_CYCLES) +SEED=$$seed +FSMLOG=views_gl/fsm_$$seed.log $$opt > views_gl/run_$$seed.log 2>&1; st=$$?; \
+	  cyc=$(VIEWS_CYCLES); [ "$$opt" = "+TIMEOUT" ] && cyc=$(VIEWS_TIMEOUT_CYCLES); \
+	  sh vv.sh views_gl/tb_lockstep.vvp +CYCLES=$$cyc +SEED=$$seed +FSMLOG=views_gl/fsm_$$seed.log $$opt > views_gl/run_$$seed.log 2>&1; st=$$?; \
 	  cat views_gl/run_$$seed.log; \
 	  [ $$st -eq 0 ] || exit 1; \
 	done

@@ -125,7 +125,9 @@ function ok(cond, what) { checks++; if (!cond) { fails++; console.log("FAIL " + 
   ok(outTxt.length && outTxt.every(t => /matches liberty/.test(t)), "outputs match liberty after a flip: " + outTxt.join(" | "));
   ok(await page.locator("#vw-cell-body g.fet.on").count() > 0, "some transistors conduct (" + before + " -> " + after + ")");
   // a transistor -> selected in both the schematic and the layout
-  await page.locator("#vw-cell-body g.fet").first().click();
+  // click the transistor symbol itself (its hit box): the group's bounding-box centre also
+  // spans the net labels and can fall in empty space beside it (nor2_1's "n109_297")
+  await page.locator("#vw-cell-body g.fet").first().locator("rect.hit").click();
   ok(await page.locator("#vw-cell-body g.fet.sel").count() === 1 && await page.locator("#vw-lay-body g.gm.sel").count() === 1, "a transistor is selected in schematic and layout together");
   // layer toggles hide a layer
   const polyBefore = await page.locator("#vw-lay-body .ly-poly polygon").count();

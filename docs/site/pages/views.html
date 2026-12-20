@@ -165,8 +165,8 @@
 .vw-checks { max-width: 68ch; }
 </style>
 <h1>Inside a gate</h1>
-<p class=lede>Tiqora-Serial at four depths: the SystemVerilog it is written in, the 2,721 standard cells synthesis turns it into, the transistors inside each cell, and how those transistors are drawn in silicon.</p>
-<p class=small>Everything below comes from real files: the RTL in <code>src/</code>, a Yosys 0.33 synthesis to the SkyWater sky130 high-density cell library (23,980.5 µm², 27,644 transistors counted from the SkyWater SPICE netlists), and the SkyWater layouts of the 65 cell types it uses. <code>docs/tools/views_build.py</code> builds it; nothing on this page is drawn by hand.</p>
+<p class=lede>Tiqora-Serial at four depths: the SystemVerilog it is written in, the 2,740 standard cells synthesis turns it into, the transistors inside each cell, and how those transistors are drawn in silicon.</p>
+<p class=small>Everything below comes from real files: the RTL in <code>src/</code>, a Yosys 0.33 synthesis to the SkyWater sky130 high-density cell library (24,317.1 µm², 28,006 transistors counted from the SkyWater SPICE netlists), and the SkyWater layouts of the 66 cell types it uses. <code>docs/tools/views_build.py</code> builds it; nothing on this page is drawn by hand.</p>
 
 <h2>How to use it</h2>
 <p>Every highlighted thing is a <b>viewing point</b>: choose it and every view that can show it follows. Choose a module on the left, then a register: its RTL lines light up and the gates that compute its next value are drawn. Choose a gate to open its transistors and layout. Flip the inputs and watch which transistors conduct. Below, the <b>state machine</b> is a common language between the views: a state is a case arm in the RTL, one flip-flop in the gates, and a circle in the diagram. The address bar keeps your place, so a view can be linked.</p>
@@ -177,14 +177,14 @@
 <h3>Modules</h3><table><tr><th>instance</th><th>module</th><th>cells</th><th>area (µm²)</th><th>flip-flops</th></tr>
 <tr><td><code>tt_um_normansrule_tiqora_serial</code></td><td>tt_um_normansrule_tiqora_serial</td><td>1</td><td>3.75</td><td>0</td></tr>
 <tr><td><code>tt_um_normansrule_tiqora_serial.u_soc</code></td><td>tp_sync_soc</td><td>3</td><td>32.53</td><td>1</td></tr>
-<tr><td><code>tt_um_normansrule_tiqora_serial.u_soc.u_host</code></td><td>tp_host_uart</td><td>249</td><td>2,124.54</td><td>43</td></tr>
-<tr><td><code>tt_um_normansrule_tiqora_serial.u_soc.u_host.u_rx</code></td><td>tp_uart_rx</td><td>145</td><td>1,204.91</td><td>27</td></tr>
-<tr><td><code>tt_um_normansrule_tiqora_serial.u_soc.u_host.u_tx</code></td><td>tp_uart_tx</td><td>121</td><td>1,063.52</td><td>24</td></tr>
+<tr><td><code>tt_um_normansrule_tiqora_serial.u_soc.u_host</code></td><td>tp_host_uart</td><td>292</td><td>2,547.44</td><td>50</td></tr>
+<tr><td><code>tt_um_normansrule_tiqora_serial.u_soc.u_host.u_rx</code></td><td>tp_uart_rx</td><td>144</td><td>1,199.90</td><td>27</td></tr>
+<tr><td><code>tt_um_normansrule_tiqora_serial.u_soc.u_host.u_tx</code></td><td>tp_uart_tx</td><td>115</td><td>1,046.00</td><td>24</td></tr>
 <tr><td><code>tt_um_normansrule_tiqora_serial.u_soc.u_host.u_wdata_drv</code></td><td>tp_drive</td><td>0</td><td>0.00</td><td>0</td></tr>
 <tr><td><code>tt_um_normansrule_tiqora_serial.u_soc.u_sync</code></td><td>sync_unit</td><td>551</td><td>4,596.91</td><td>60</td></tr>
 <tr><td><code>tt_um_normansrule_tiqora_serial.u_soc.u_sync.u_cap</code></td><td>sync_capture</td><td>88</td><td>890.85</td><td>24</td></tr>
-<tr><td><code>tt_um_normansrule_tiqora_serial.u_soc.u_sync.u_cmp</code></td><td>sync_compare</td><td>787</td><td>6,499.98</td><td>130</td></tr>
-<tr><td><code>tt_um_normansrule_tiqora_serial.u_soc.u_sync.u_fifo</code></td><td>sync_event_fifo</td><td>194</td><td>2,655.05</td><td>70</td></tr>
+<tr><td><code>tt_um_normansrule_tiqora_serial.u_soc.u_sync.u_cmp</code></td><td>sync_compare</td><td>775</td><td>6,476.21</td><td>130</td></tr>
+<tr><td><code>tt_um_normansrule_tiqora_serial.u_soc.u_sync.u_fifo</code></td><td>sync_event_fifo</td><td>189</td><td>2,615.01</td><td>70</td></tr>
 <tr><td><code>tt_um_normansrule_tiqora_serial.u_soc.u_sync.u_time</code></td><td>sync_timebase</td><td>582</td><td>4,908.46</td><td>82</td></tr>
 </table>
 <h3>State machine tp_uart_rx.state</h3><table><tr><th>state</th><th>RTL code</th><th>one-hot flip-flop</th><th>goes to</th></tr>
@@ -199,7 +199,7 @@
 <ul class=vw-checks>
 <li><b>Layout is the transistors.</b> KLayout's netlist extractor rebuilds the circuit from each cell's polygons and compares it with the SkyWater SPICE netlist, transistor by transistor (type, width, length, connections): <code>python3 docs/tools/views_lvs.py</code>. A second, independent geometric check measures every channel: <code>python3 test/views/mini_lvs.py</code>.</li>
 <li><b>The transistors are the gate.</b> A switch-level simulation of each cell's transistors, for every input combination, must give the liberty Boolean function; flip-flops must load D on a rising clock and hold otherwise: <code>python3 docs/tools/views_switch.py</code>. The transistor view on this page uses the same rules, and <code>test/views/page_test.js</code> checks the two agree on every cell.</li>
-<li><b>The gates are the RTL.</b> The gate netlist and the RTL run side by side on the same host traffic (pings, register reads and writes, stray bytes and short glitches on the serial line, and random resets), with random capture-pin activity, and every output pin is compared on every clock: <code>make -C test views</code>.</li>
+<li><b>The gates are the RTL.</b> The gate netlist and the RTL run side by side on the same host traffic (pings, register reads and writes, stray bytes and short glitches on the serial line, random resets, and commands cut short with a silence just inside and just past the host port's frame timeout), with random capture-pin activity, and every output pin is compared on every clock: <code>make -C test views</code>.</li>
 <li><b>The diagrams are what the chip does.</b> The same runs log the serial receiver's state machine every clock; each step must be an arrow of the diagram, and the gate flip-flops must hold the one-hot code synthesis chose: <code>python3 test/views/fsm_check.py</code>.</li>
 </ul>
 <p class=small><span class="ev illustrative">illustrative</span> The FinFET drawing in the layout view is a comparison sketch. Every transistor in this chip is a planar MOSFET; SkyWater 130 nm has no FinFETs.</p>
