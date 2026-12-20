@@ -3,6 +3,10 @@ on: [push, workflow_dispatch]
 jobs:
   test:
     runs-on: ubuntu-24.04
+    # the site design check (docs/tools/site_lint.py, run by make docs inside make sim)
+    # drives the runner's Chrome in every step, not only cocotb's
+    env:
+      CHROMIUM: /usr/bin/google-chrome
     steps:
       - name: Checkout repo
         uses: actions/checkout@v6
@@ -30,8 +34,6 @@ jobs:
         run: npm install --no-save --no-package-lock playwright-core@1.63.0
 
       - name: Run tests
-        env:
-          CHROMIUM: /usr/bin/google-chrome
         run: |
           cd test
           make clean
