@@ -84,6 +84,18 @@ jobs:
           python3 syn/signoff_audit.py --selftest
           python3 syn/signoff_audit.py runs/wokwi | tee -a "$GITHUB_STEP_SUMMARY"
 
+      - name: Worst hold paths at the fast corner
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          shopt -s nullglob
+          dirs=(runs/wokwi/*-openroad-stapostpnr)
+          d="${dirs[-1]}"
+          f="$d/min_ff_n40C_1v95/min.rpt"
+          awk '/^Startpoint|^Endpoint|slack \(/{print; if (/slack \(/ && ++n >= 12) exit}' "$f"
+          awk '/^Startpoint/{n++} n<=2 && n>=1' "$f"
+
       - name: Slew violators traced to RTL nets
         if: always()
         continue-on-error: true
