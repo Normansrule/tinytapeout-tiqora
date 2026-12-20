@@ -32,6 +32,7 @@ jobs:
           python3 docs/tools/routed_map.py --check
           python3 docs/tools/blueprint.py --check
           python3 docs/tools/blueprint.py --mutants
+          python3 docs/tools/views_build.py --check
           python3 docs/tools/build_site.py --check
 
       - name: Collect the site
