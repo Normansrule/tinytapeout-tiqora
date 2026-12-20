@@ -230,7 +230,7 @@
   },
   {
    "type": "matrix",
-   "say": ["Rows are features, columns are how each is checked: simulation, formal proof, gate level, FPGA and the bring-up step that will check it on the chip.", "Every name is looked up on every build, so the plan cannot drift from the tests. Hatched cells are honest gaps, each with its reason.", "The circled counts are deliberate breaks: each one must make a check fail, which is how we know the checks are not vacuous."],
+   "say": ["Rows are features, columns are how each is checked: simulation, formal proof, gate level, FPGA and the bring-up step that will check it on the chip.", "Every name is looked up on every build, so the plan cannot drift from the tests. Every cell now names a check; a hatched cell would be a gap, with its reason.", "The circled counts are deliberate breaks: each one must make a check fail, which is how we know the checks are not vacuous."],
    "eyebrow": "Verification plan",
    "hue": "evidence",
    "title": "Every feature, every way it is checked",

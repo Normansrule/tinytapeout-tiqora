@@ -6,11 +6,14 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      # python3-z3 for the wave-meter proof (sw/wave_proof.py). From apt, not pip:
+      # pip's z3-solver also puts its own z3 first on PATH, and yosys-smtbmc then
+      # runs that one, which was far slower on these proofs.
       - name: Install Yosys and z3
         shell: bash
-        run: sudo apt-get update && sudo apt-get install -y yosys z3
+        run: sudo apt-get update && sudo apt-get install -y yosys z3 python3-z3
 
-      # Proofs of the timing unit, event queue and register file, then the mutants that each must break them.
+      # Proofs of the timing unit, event queue, host port and wave meter, then the mutants that each must break them.
       - name: Formal proofs and their mutants
         shell: bash
         run: make -C test formal formal-mutants

@@ -208,14 +208,23 @@ equiv:
 # Formal proofs of the shared timing unit (syn/formal/, identical to Tiqora's):
 # the timebase counts exactly, an armed deadline fires on its tick, pulses last pw,
 # the event queue keeps every event in order or flags overflow, and a pin edge is
-# captured a constant 3 clocks later (the glitch filter is proven too).
-# Needs yosys and z3.
+# captured a constant 3 clocks later (the glitch filter is proven too). Then the
+# host port: its UART sends and receives 8N1 frames exactly (a bad stop bit is
+# dropped), and the command protocol makes one register access per complete
+# command and answers with exactly the documented reply. Last, the wave meter
+# (sw/wave_proof.py): the real tpctl.wave_from_events, run symbolically, matches
+# its reference for every 27-bit timestamp. Needs yosys, z3 and Python z3
+# (apt python3-z3; pip's z3-solver also installs a z3 command that shadows the
+# system one, and yosys-smtbmc was far slower with it).
 formal:
 	cd .. && sh syn/formal/run.sh
+	cd .. && python3 sw/wave_proof.py
 
-# Break the timing unit 16 ways; every break must make `make formal` fail.
+# Break the timing unit and the host port 27 ways and the wave meter 6 ways;
+# every break must make `make formal` fail.
 formal-mutants:
 	cd .. && python3 syn/formal/mutants.py
+	cd .. && python3 sw/wave_proof.py --mutants
 
 # The timing unit (src/sync/*.sv) and its reference model are shared, byte for byte, between Tiqora and
 # Tiqora-Serial. docs/shared_timing.sha256 is identical in both repositories;

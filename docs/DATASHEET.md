@@ -29,7 +29,7 @@ Hardware event timestamping and cycle-exact deadline triggers, controlled over a
 | Serial port at 115,200 baud (434 clocks per bit at 50 MHz), 8 data bits, no parity, 1 stop bit, least significant byte first | ![by design](images/badges/design.svg) (`src/tp_sync_soc.sv`) |
 | Ping answers `5A 01`; an unknown command byte gets one NAK (`15`) and reaches no register | ![measured](images/badges/measured.svg) (blueprint 221e220, 2026-11-28, `make -C test proto`) |
 | Host tool and library: `sw/tpctl.py`, with its own self-test | ![measured](images/badges/measured.svg) (blueprint 221e220, 2026-11-28, `make -C test tpctl`) |
-| Formal proofs (Yosys + z3, bounded 8 clocks from reset, then 4-induction) of the timebase, the deadline comparators, the event queue and the capture lanes; every proof is broken by its mutants | ![measured](images/badges/measured.svg) (blueprint 221e220 + this branch's formal fixes, 2026-11-28, Yosys 0.33, z3, `make -C test formal formal-mutants`) |
+| Formal proofs (Yosys and z3, unbounded) of the timing unit and the host port's UART and protocol, and of the wave meter for every timestamp; every proof is broken by its mutants | ![measured](images/badges/measured.svg) (v28, 2026-12-20, Yosys 0.33, z3 4.8.12, `make -C test formal formal-mutants`) |
 
 ## Status
 

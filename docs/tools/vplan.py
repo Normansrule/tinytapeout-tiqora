@@ -13,8 +13,9 @@ taken on trust; every name is looked up where it lives:
     kind "make"    a target of the method's Makefile; with "within", also one of that
                    target's prerequisites (so `make sim` really runs it); with "cocotb",
                    also cocotb:<test> for a test of that file, which `make` runs at RTL
-    kind "formal"  a module that syn/formal/run.sh proves, or equiv:<name> for a
-                   syn/<name>_equiv.ys that the test Makefile's equiv target runs
+    kind "formal"  a module that syn/formal/run.sh proves, equiv:<name> for a
+                   syn/<name>_equiv.ys that the test Makefile's equiv target runs, or
+                   py:<name> for a sw/<name>_proof.py that its formal target runs
     kind "cocotb"  a cocotb test in test/test.py that is NOT skipped at gate level
     kind "rung"    a rung of the bring-up ladder, read from its source file
 
@@ -92,22 +93,38 @@ class Plan:
 
     def _m_formal(self, m):
         run = read(self.root, m["script"])
-        proved = {mod for mod in re.findall(r"^(?:\[[^\]]*\] && )?prove (\w+)", run, re.M)
-                  if os.path.exists(os.path.join(self.root, "src/sync", mod + ".sv"))
-                  or os.path.exists(os.path.join(self.root, "src/core", mod + ".sv"))}
+        # prove (smtbmc), prove_sat (SAT temporal induction), prove_comb (combinational SAT)
+        proved = {mod for mod in re.findall(r"^(?:\[[^\]]*\] && )?prove(?:_sat|_comb)? (\w+)", run, re.M)
+                  if glob.glob(os.path.join(self.root, "src", "*", mod + ".sv"))}
+        # <module>:<props> names one property file of a module that has several; such
+        # a module is then claimed file by file (the plain name stays valid too)
+        files = {}
+        for mod, props in re.findall(r"^(?:\[[^\]]*\] && )?prove(?:_sat|_comb)? (\w+) +syn/formal/(\w+)_props\.svh", run, re.M):
+            if mod in proved:
+                files.setdefault(mod, set()).add(props)
+        split = {f"{mod}:{p}" for mod, ps in files.items() if len(ps) > 1 for p in ps}
+        claim = (proved - {mod for mod, ps in files.items() if len(ps) > 1}) | split
+        proved |= split
         # the whole-chip reset proof: prove_reset checks the pins listed in reset_pins.txt
         if re.search(r"^(?:\[[^\]]*\] && )?prove_reset\b", run, re.M) and \
                 os.path.exists(os.path.join(self.root, "syn/formal/reset_pins.txt")):
             proved.add("reset_pins")
+            claim.add("reset_pins")
         mk = read(self.root, m["makefile"])
         eq = re.search(r"^equiv:[^\n]*\n((?:\t[^\n]*\n)+)", mk, re.M)
         equivs = set(re.findall(r"syn/(\w+)_equiv\.ys", eq.group(1))) if eq else set()
         equivs = {e for e in equivs if os.path.exists(os.path.join(self.root, f"syn/{e}_equiv.ys"))}
-        self.universe[m["key"]] = proved | {"equiv:" + e for e in equivs}
+        # py:<name> for a sw/<name>_proof.py that the Makefile's formal target runs
+        fm = re.search(r"^formal:[^\n]*\n((?:\t[^\n]*\n)+)", mk, re.M)
+        pys = set(re.findall(r"python3 sw/(\w+)_proof\.py\s*$", fm.group(1), re.M)) if fm else set()
+        pys = {p for p in pys if os.path.exists(os.path.join(self.root, f"sw/{p}_proof.py"))}
+        self.universe[m["key"]] = claim | {"equiv:" + e for e in equivs} | {"py:" + p for p in pys}
 
         def ok(i):
             if i.startswith("equiv:"):
                 return None if i[6:] in equivs else f"no syn/{i[6:]}_equiv.ys run by `make equiv`"
+            if i.startswith("py:"):
+                return None if i[3:] in pys else f"no sw/{i[3:]}_proof.py run by `make formal`"
             return None if i in proved else f"{m['script']} proves no module '{i}' in this repository"
         self.valid[m["key"]] = ok
 
@@ -294,8 +311,8 @@ def mutants(root):
     f_sim = next(f for f in cfg["features"] if f.get("cells", {}).get(sim["key"]))
     t_sim = f_sim["cells"][sim["key"]][0]
     f_gl = next(f for f in cfg["features"] if f.get("cells", {}).get(gl["key"]))
-    f_gap = next(f for f in cfg["features"] if f.get("gaps"))
-    k_gap = next(iter(f_gap["gaps"]))
+    formal = meth["formal"]
+    f_formal = next(f for f in cfg["features"] if f.get("cells", {}).get(formal["key"]))
     f_rung = next(f for f in cfg["features"] if f.get("cells", {}).get(rung["key"]))
 
     def drop_everywhere(c, key, i):
@@ -315,8 +332,10 @@ def mutants(root):
          lambda r: _skip_test(r, gl["file"], f_gl["cells"][gl["key"]][0], gl["skip"])),
         ("a bring-up rung is renamed in its source",
          lambda r: mutate(r, rung["file"], f'"{f_rung["cells"][rung["key"]][0]}"', f'"{f_rung["cells"][rung["key"]][0]}x"')),
-        ("a gap loses its reason",
-         lambda r: edit_cfg(r, lambda c: next(f for f in c["features"] if f["name"] == f_gap["name"])["gaps"].pop(k_gap))),
+        ("a cell is emptied with no gap reason (its checks kept as infrastructure)",
+         lambda r: edit_cfg(r, lambda c: _empty_cell(c, f_formal["name"], formal["key"]))),
+        ("a cell names a proof that run.sh does not run",
+         lambda r: edit_cfg(r, lambda c: next(f for f in c["features"] if f["name"] == f_formal["name"])["cells"][formal["key"]].append("no_such_module"))),
         ("a cell is both covered and marked not applicable",
          lambda r: edit_cfg(r, lambda c: next(f for f in c["features"] if f["name"] == f_sim["name"]).setdefault("na", {}).update({sim["key"]: "said not to apply"}))),
         ("a number is typed into a feature's description",
@@ -342,6 +361,12 @@ def mutants(root):
         print(("  caught  " if ok else "  MISSED  ") + name)
     print(f"vplan mutants: {caught}/{len(cases)} caught")
     return caught == len(cases)
+
+
+def _empty_cell(c, name, key):
+    f = next(f for f in c["features"] if f["name"] == name)
+    for i in f["cells"].pop(key):
+        c.setdefault("infrastructure", {}).setdefault(key, {})[i] = "kept by a mutant"
 
 
 def _drop_dep(root, makefile, target, dep):

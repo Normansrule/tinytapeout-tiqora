@@ -78,9 +78,9 @@
           ]
         },
         {
-          "text": "Formal proofs (Yosys + z3, bounded 8 clocks from reset, then 4-induction) of the timebase, the deadline comparators, the event queue and the capture lanes; every proof is broken by its mutants",
+          "text": "Formal proofs (Yosys and z3, unbounded) of the timing unit and the host port's UART and protocol, and of the wave meter for every timestamp; every proof is broken by its mutants",
           "label": "measured",
-          "version": "blueprint 221e220 + this branch's formal fixes, 2026-11-28, Yosys 0.33, z3",
+          "version": "v28, 2026-12-20, Yosys 0.33, z3 4.8.12",
           "command": "make -C test formal formal-mutants",
           "verify": [
             {
@@ -90,6 +90,14 @@
             {
               "file": "syn/formal/mutants.py",
               "pattern": "proof = \\[l for l in fail if \"counterexample\" in l or \"induction\" in l\\]"
+            },
+            {
+              "file": "syn/formal/run.sh",
+              "pattern": "prove_sat tp_host_uart syn/formal/host_props\\.svh"
+            },
+            {
+              "file": "test/Makefile",
+              "pattern": "^\\tcd \\.\\. && python3 sw/wave_proof\\.py$"
             }
           ]
         }
