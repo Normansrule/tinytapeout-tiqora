@@ -50,6 +50,20 @@
           ]
         },
         {
+          "text": "Frame timeout: once a command has started, each byte must follow the one before within 2^11 bit times (888,832 clocks, 17.78 ms at 50 MHz); after that many clocks with no byte the partial command is dropped, nothing is written or replied, and the next byte is a command byte",
+          "label": "design",
+          "verify": [
+            {
+              "file": "src/tp_sync_soc.sv",
+              "pattern": "parameter int TOW   = 11 "
+            },
+            {
+              "file": "src/uart/tp_host_uart.sv",
+              "pattern": "assign timeout = \\(&idle\\) && to_tick;"
+            }
+          ]
+        },
+        {
           "text": "Ping answers `5A 01`; an unknown command byte gets one NAK (`15`) and reaches no register",
           "label": "measured",
           "version": "blueprint 221e220, 2026-11-28",
@@ -226,14 +240,22 @@
       "title": "Known limitations",
       "claims": [
         {
-          "text": "No frame timeout: a command cut short waits for its missing bytes, so the next command's bytes complete it (a ping after a cut write is taken as its fifth byte). Only reset recovers a lost frame",
+          "text": "Frame timeout: a command cut short is dropped after 2^11 bit times (888,832 clocks, 17.78 ms at 50 MHz) with no byte, and the next command is read as a command and lands whole. A byte sent sooner still counts as the cut command's next byte (a ping 30 bit times after a cut write is taken as its fifth byte), so a host that has lost its place stays silent past the timeout first (`tpctl.py` `resync()`); reset also recovers at once",
           "label": "measured",
-          "version": "blueprint 221e220, 2026-11-28",
+          "version": "v29-frame-timeout-small, 2026-12-20",
           "command": "make -C test proto",
           "verify": [
             {
               "file": "test/tb_proto.sv",
-              "pattern": "\"a ping after a cut write is taken as its fifth byte: no reply, nothing written\""
+              "pattern": "\"cut frame then a good write: ACKed, and it lands whole, once \\(PW = 0x12345678\\)\""
+            },
+            {
+              "file": "test/tb_proto.sv",
+              "pattern": "\"one clock later is too late: after TO_CLK silent clocks the cut write is gone and the byte is a ping \\(5A 01\\)\""
+            },
+            {
+              "file": "test/tb_proto.sv",
+              "pattern": "\"a ping sent before the timeout is taken as the cut write's fifth byte: no reply, nothing written\""
             }
           ]
         },
@@ -344,8 +366,20 @@
     {
       "name": "test: cut-frame check removed",
       "file": "test/tb_proto.sv",
-      "old": "\"a ping after a cut write is taken as its fifth byte: no reply, nothing written\"",
+      "old": "\"a ping sent before the timeout is taken as the cut write's fifth byte: no reply, nothing written\"",
       "new": "\"removed\""
+    },
+    {
+      "name": "test: frame timeout boundary check removed",
+      "file": "test/tb_proto.sv",
+      "old": "\"one clock later is too late: after TO_CLK silent clocks the cut write is gone and the byte is a ping (5A 01)\"",
+      "new": "\"removed\""
+    },
+    {
+      "name": "RTL: frame timeout doubled",
+      "file": "src/tp_sync_soc.sv",
+      "old": "parameter int TOW   = 11 ",
+      "new": "parameter int TOW   = 12 "
     }
   ]
 }

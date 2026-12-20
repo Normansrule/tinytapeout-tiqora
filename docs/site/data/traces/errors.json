@@ -83,14 +83,14 @@
    "blocks": [
     "tp_host_uart"
    ],
-   "text": "Host sends 01 07 20: a write cut off after its address and one data byte. The port is in H_DATA with 3 bytes to go, and it has no timeout."
+   "text": "Host sends 01 07 20: a write cut off after its address and one data byte. The port is in H_DATA with 3 bytes to go, and it waits up to 2^11 bit times (17.8 ms) of silence for the next one."
   },
   {
    "at": 175723,
    "blocks": [
     "tp_host_uart"
    ],
-   "text": "The host gives up and pings (03). The port takes it as the second data byte: no reply. A host that loses sync sees silence, not an error."
+   "text": "The host gives up and pings (03) well inside the 17.8 ms. The port takes it as the second data byte: no reply. A host that loses sync sees silence, not an error, and should stay quiet past the frame timeout before it tries again."
   },
   {
    "at": 197422,
@@ -98,7 +98,7 @@
     "tt_um_normansrule_tiqora_serial",
     "tp_host_uart"
    ],
-   "text": "Reset (rst_n low) is the only thing that clears it. The rest of the chip resets too: timebase, queue and comparators."
+   "text": "Reset (rst_n low) clears it at once; 17.8 ms of silence would too (the frame timeout, 888,832 clocks, not recorded here). Reset clears the rest of the chip as well: timebase, queue and comparators."
   },
   {
    "at": 197442,
@@ -221,12 +221,12 @@
    "src/sync/sync_timebase.sv": "87d599d0c74435307ca6f45290b608ac9e6fee0e42ccab91e2e8dd5ba3bb32f6",
    "src/sync/sync_unit.sv": "3bb00c434bcdd053f9879807ac5365614040a1bed7c8e7ffd7cc1d3850dcc462",
    "src/tp_pkg.sv": "49c69ecf3f032b2b59c8796765d878d7c40c7742d6deb421dd6dd7efd326ca78",
-   "src/tp_sync_soc.sv": "afd0f381e78c834224d32fab05b61ea08e26115e823f656b7608423d85e54173",
+   "src/tp_sync_soc.sv": "eddc01f02112cfcd74b723e40803c6e51a39a66971e424a1feaad610ecc3b150",
    "src/tt_um_normansrule_tiqora_serial.sv": "09a201defac0fb179034a01edc9dbbc2f4828b927dc53658c01290469dc57efb",
-   "src/uart/tp_host_uart.sv": "f264a0defd82f531c9cd04006a12c2ade98ea40d7be23430972daa3c797a4cd0",
+   "src/uart/tp_host_uart.sv": "46d448f7f07bb4cdd866a96c45f211628b0538f6d6cea5b092a827047809849b",
    "src/uart/tp_uart_rx.sv": "74ac23194c71027eff9a5fa8fef0acd5eb32af71e996affae7d25d0c01bc2f1a",
-   "src/uart/tp_uart_tx.sv": "32458039699f7e41740457c80a820cc7132a2366a3f64bc58ee1675d674cb49a",
-   "test/tb_tour.sv": "e7e7688fd56ee7bddcdf7596064093b7694f82f94b197e1b29fd842b18ecafc0"
+   "src/uart/tp_uart_tx.sv": "5a71ecae6bb3d0071571df4fed1f6db073114a4a39bd0620b96d1a3bddb7ab9c",
+   "test/tb_tour.sv": "9e542ca2ac2254f333722a278c86bff8043d4b787d0f3cfd448c7b39c2448c6a"
   },
   "testbench": "test/tb_tour.sv"
  },
@@ -724,6 +724,6 @@
    "width": 4
   }
  ],
- "summary": "An unknown command gets NAK; a command cut off part way gets nothing at all, swallows the next command, and only reset recovers.",
+ "summary": "An unknown command gets NAK; a command cut off part way gets nothing at all and swallows a command sent within the 17.8 ms frame timeout; reset, or that much silence, recovers.",
  "title": "Wrong bytes, and the way out"
 }

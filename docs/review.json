@@ -251,7 +251,7 @@
    "hue": "control",
    "title": "Open risks and what covers them",
    "risks": [
-    {"risk": "A cut command", "hue": "interface", "datasheet": "Known limitations / No frame timeout", "text": "A command cut short completes with the next command's bytes: the host tool always sends whole frames and checks every reply."},
+    {"risk": "A cut command", "hue": "interface", "datasheet": "Known limitations / Frame timeout", "text": "A command cut short is dropped after 2^11 silent bit times (17.78 ms); bytes sent sooner still complete it, so the host tool sends whole frames, checks every reply and resyncs past the timeout."},
     {"risk": "Timing margin at the slow corner", "hue": "timing", "progress": "sky130 timing / signoff timing after routing", "text": "Signoff timing is met at every corner after routing."},
     {"risk": "Events lost to a slow host", "hue": "memory", "datasheet": "Known limitations / The event queue holds", "text": "The queue is short; the sticky OVF flag and pin say when an event was dropped."},
     {"risk": "A clock or baud mismatch on the bench", "hue": "control", "text": "The qualification's clock step measures the clock against the computer's and names the likely cause.", "label": "measured", "version": "v25, 2026-12-16", "command": "make -C test qualify", "verify": [{"file": "sw/tpctl.py", "pattern": "case\\(\"a clock 2% fast fails the clock step\""}]},

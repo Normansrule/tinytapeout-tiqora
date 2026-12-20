@@ -184,8 +184,9 @@ module tb_tour;
         send_byte(8'h7E); recv_byte(r, ok, 40);
         chk(ok && r == 8'h15, "unknown command 0x7E answers NAK 0x15");
 
-        // a write cut off after its address and one data byte: no timeout,
-        // so the port keeps waiting for the other three
+        // a write cut off after its address and one data byte: the port
+        // waits for the other three, up to its 888,832-clock (17.8 ms) frame
+        // timeout, far longer than this tour lasts
         send_byte(8'h01); send_byte(8'h07); send_byte(8'h20);
         recv_byte(r, ok, 40);
         chk(!ok && dut.u_soc.u_host.state == 3'd2, "truncated write: no reply; the port waits for data bytes");

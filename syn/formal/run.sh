@@ -103,6 +103,9 @@ prove sync_capture  syn/formal/capture_props.svh +FILTW=2
 [ -f "$SRC/../uart/tp_uart_rx.sv" ] && prove_sat tp_uart_rx syn/formal/uart_rx_props.svh
 [ -f "$SRC/../uart/tp_uart_rx.sv" ] && prove_sat tp_uart_rx syn/formal/uart_rx_props.svh +DIV=7 +DIVW=4
 [ -f "$SRC/../uart/tp_host_uart.sv" ] && prove_sat tp_host_uart syn/formal/host_props.svh @syn/formal/uart_stubs.sv
+# and again with a 96-clock frame timeout (TOW=5, DIV=3: a 1-bit tick
+# counter), so the proof is not tied to the default widths
+[ -f "$SRC/../uart/tp_host_uart.sv" ] && prove_sat tp_host_uart syn/formal/host_props.svh @syn/formal/uart_stubs.sv +TOW=5 +DIV=3 +DIVW=3
 # Reset from any state, at the pins of the whole chip: a SAT check over two
 # clocks with rst_n low and every flip-flop free at the start, so the values in
 # syn/formal/reset_pins.txt hold whatever the chip was doing (a repository
