@@ -18,6 +18,8 @@ FONT = "font-family='Inter,Segoe UI,Helvetica,Arial,sans-serif'"
 MONO = "font-family='JetBrains Mono,SFMono-Regular,Consolas,monospace'"
 RM = "@media (prefers-reduced-motion:reduce){*{animation:none!important}}"
 
+ME_CLASS = 'class="me" '  # (Python 3.11: no backslash inside an f-string expression)
+
 def esc(t): return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 # ---------------------------------------------------------------- template
@@ -187,7 +189,7 @@ def board_to_silicon(info, tpl):
         for r in range(gr):
             for c in range(gc):
                 own = half == 0 and (c, r) in mine
-                body.append(f"<rect {'class=\"me\" ' if own else ''}x='{gx + c * cw + 1}' y='{oy + r * ch + 1}' width='{cw - 2}' height='{ch - 2}' "
+                body.append(f"<rect {ME_CLASS if own else ''}x='{gx + c * cw + 1}' y='{oy + r * ch + 1}' width='{cw - 2}' height='{ch - 2}' "
                             f"fill='{GOLD if own else '#3a3358'}'/>")
     css.append(f"@keyframes me{{0%,50%,100%{{opacity:1}}25%,75%{{opacity:.45}}}}.me{{animation:me 2.5s infinite}}")
     # 4: our tiles, real cells

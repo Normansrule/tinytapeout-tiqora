@@ -227,7 +227,8 @@ def main(argv=None) -> int:
                     f"toggle {th:6}/{len(T):<6} {100*th/max(len(T),1):5.1f}%")
     lp, tp = 100 * tlh / max(tl, 1), 100 * tth / max(tt, 1)
     rows.append(f"{'TOTAL':<40} line {tlh:5}/{tl:<5} {lp:5.1f}%   toggle {tth:6}/{tt:<6} {tp:5.1f}%")
-    rows.append(f"benches: {' '.join(a.targets)} (Verilator {subprocess.run(['verilator', '--version'], capture_output=True, text=True, errors="replace").stdout.split()[1]})")
+    vver = subprocess.run(['verilator', '--version'], capture_output=True, text=True, errors="replace").stdout.split()[1]
+    rows.append(f"benches: {' '.join(a.targets)} (Verilator {vver})")
     for uf in a.uncovered:
         key = os.path.normpath(uf if uf.startswith("..") else "../" + uf)
         # a branch point names its arm: [else] on an `if` line is the arm
