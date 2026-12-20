@@ -4,32 +4,34 @@
   "label": "measured",
   "library": "sky130_fd_sc_hd__tt_025C_1v80.lib",
   "modules_um2": {
-   "sync_capture": 917.1,
-   "sync_compare": 7757.4,
-   "sync_event_fifo": 2615.0,
-   "sync_timebase": 4380.5,
-   "sync_unit": 4553.1,
-   "tp_host_uart": 2031.9,
+   "sync_capture": 890.9,
+   "sync_compare": 6500.0,
+   "sync_event_fifo": 2655.0,
+   "sync_timebase": 4908.5,
+   "sync_unit": 4596.9,
+   "tp_drive": 0.0,
+   "tp_host_uart": 2124.5,
    "tp_sync_soc": 32.5,
-   "tp_uart_rx": 1192.4,
-   "tp_uart_tx": 1069.8,
+   "tp_uart_rx": 1204.9,
+   "tp_uart_tx": 1063.5,
    "tt_um_normansrule_tiqora_serial": 3.8
   },
   "sources": {
    "src/sync/sync_capture.sv": "2a14d3051ed4d0f9c8d4c6158cb148cfe515bceb8111fc9da123d9b3f984a907",
-   "src/sync/sync_compare.sv": "979b57164e1255e6881f3e1526ea80ec914d5c096f3d8433f04869617fffa7a0",
+   "src/sync/sync_compare.sv": "906e497a6cff74d1842d599d2db29bedd40fc5a971828a5b69ff29fc9a545055",
    "src/sync/sync_event_fifo.sv": "8fbd9d34936c2624b9292253f31aa6ad31866a2c1c32879ca7a76ef24724c03a",
-   "src/sync/sync_timebase.sv": "c7a8d227e898022290a6fd1fade22e451c9b5adf532139151d7c8872ceb1f1ef",
-   "src/sync/sync_unit.sv": "7063a3b59bd7715cb3dbf95ccca771b2dd78e81fba995bd1c54eae5441270e50",
-   "src/tp_pkg.sv": "8da187b5b062a40778534565ed50fbbe5c70afb2faa444fe44a47f324cdb42cd",
-   "src/tp_sync_soc.sv": "462a14536fd2450134754e5f7c87a1fb90d28c6c95822d8596fed7975f1905aa",
+   "src/sync/sync_timebase.sv": "87d599d0c74435307ca6f45290b608ac9e6fee0e42ccab91e2e8dd5ba3bb32f6",
+   "src/sync/sync_unit.sv": "3bb00c434bcdd053f9879807ac5365614040a1bed7c8e7ffd7cc1d3850dcc462",
+   "src/tp_drive.sv": "a40d4694d3d91a675dafbbbf91b2cda0be2e31e56845b5d821a698b53fac7578",
+   "src/tp_pkg.sv": "49c69ecf3f032b2b59c8796765d878d7c40c7742d6deb421dd6dd7efd326ca78",
+   "src/tp_sync_soc.sv": "afd0f381e78c834224d32fab05b61ea08e26115e823f656b7608423d85e54173",
    "src/tt_um_normansrule_tiqora_serial.sv": "09a201defac0fb179034a01edc9dbbc2f4828b927dc53658c01290469dc57efb",
-   "src/uart/tp_host_uart.sv": "e131a7447cb016ede4b67bfcfdea0d5f9faca7cbfd2d0fc7de93b74e1656c449",
+   "src/uart/tp_host_uart.sv": "f264a0defd82f531c9cd04006a12c2ade98ea40d7be23430972daa3c797a4cd0",
    "src/uart/tp_uart_rx.sv": "74ac23194c71027eff9a5fa8fef0acd5eb32af71e996affae7d25d0c01bc2f1a",
    "src/uart/tp_uart_tx.sv": "32458039699f7e41740457c80a820cc7132a2366a3f64bc58ee1675d674cb49a"
   },
   "tool": "Yosys 0.33",
-  "total_hierarchical_um2": 24553.5488,
+  "total_hierarchical_um2": 23980.4992,
   "what": "sky130_fd_sc_hd cell area per module, hierarchical synthesis before placement (the flattened netlist the flow builds is smaller: synthesis optimizes across boundaries)"
  },
  "blocks": [
@@ -137,6 +139,8 @@
     "DIVW": "9",
     "FILTW": "0",
     "FRACW": "24",
+    "LATE": "0",
+    "NARM": "2",
     "NCH": "8",
     "NCMP": "3",
     "PTRW": "1",
@@ -240,7 +244,8 @@
    "category": "interface",
    "children": [
     "tt_um_normansrule_tiqora_serial/u_soc/u_host/u_rx",
-    "tt_um_normansrule_tiqora_serial/u_soc/u_host/u_tx"
+    "tt_um_normansrule_tiqora_serial/u_soc/u_host/u_tx",
+    "tt_um_normansrule_tiqora_serial/u_soc/u_host/u_wdata_drv"
    ],
    "errors": "An unknown command byte answers NAK 0x15. Only offsets 0, 1 and 2 can be read; every other offset reads 0. A write to an offset with no register behind it (0, 1, 2, 6, 11 to 15) is acknowledged and does nothing.",
    "example": "01 04 a0 bb 0d 00 writes 0x000dbba0 into CMP0 (arms TRIG0) and the chip answers 06; 02 01 pops the oldest event and returns it in four bytes, least significant first.",
@@ -464,6 +469,44 @@
    "builds": [
     "tile"
    ],
+   "category": "interface",
+   "children": [],
+   "example": "The data of a write command (01 04 a0 bb 0d 00) leaves the host port through these buffers on its way to CMP0.",
+   "ff_bits": 0,
+   "file": "src/tp_drive.sv",
+   "line": 12,
+   "module": "tp_drive",
+   "params": {
+    "W": "32"
+   },
+   "path": "tt_um_normansrule_tiqora_serial/u_soc/u_host/u_wdata_drv",
+   "port_notes": {
+    "a": "[32] write data from the host port",
+    "x": "[32] the same data, driven for the long wires across the tile"
+   },
+   "ports": [
+    {
+     "dir": "input",
+     "name": "a",
+     "width": 32
+    },
+    {
+     "dir": "output",
+     "name": "x",
+     "width": 32
+    }
+   ],
+   "summary": "Strong buffers (sky130 buf_4) on the 32 write-data wires from the serial host port to the timing unit's registers. Only the chip build has them; in simulation and on the FPGA it is a plain wire.",
+   "tests": [
+    "uart",
+    "tour"
+   ],
+   "title": "Write-data drivers"
+  },
+  {
+   "builds": [
+    "tile"
+   ],
    "category": "timing",
    "children": [
     "tt_um_normansrule_tiqora_serial/u_soc/u_sync/u_cap",
@@ -483,6 +526,8 @@
     "DEPTH": "2",
     "FILTW": "0",
     "FRACW": "24",
+    "LATE": "0",
+    "NARM": "2",
     "NCH": "8",
     "NCMP": "3",
     "PTRW": "1",
@@ -702,13 +747,15 @@
    "children": [],
    "errors": "Wrap-safe within 2^31 ticks. The register map reaches CMP0 and CMP1 only (offset 6 is unmapped); TRIG2 fires only through PULSE.",
    "example": "Write CMP0 = TIME + 60000: TRIG0 rises at the pin on the tick the timebase equals 60000 past the value read, 8 ticks wide (checked by make tour).",
-   "ff_bits": 163,
+   "ff_bits": 132,
    "file": "src/sync/sync_compare.sv",
    "handshake": "arm_we with arm_time and arm_sel; pulse_we fires channels at once.",
    "latency": "The pin edge lands on the programmed tick.",
-   "line": 14,
+   "line": 20,
    "module": "sync_compare",
    "params": {
+    "LATE": "0",
+    "NARM": "2",
     "NCMP": "3",
     "PWW": "16"
    },
@@ -777,6 +824,11 @@
      "dir": "output",
      "name": "armed",
      "width": 3
+    },
+    {
+     "dir": "output",
+     "name": "late",
+     "width": 1
     }
    ],
    "reset": "Disarmed, deadlines 0, pulse width 8 ticks.",
@@ -896,7 +948,7 @@
    "children": [],
    "errors": "Wraps after 2^32 ticks (85.9 s at 50 MHz); the comparators are wrap-safe within 2^31 ticks.",
    "example": "RATE = 0x0080_0000 (2^23) makes the timebase run at 1.5 ticks per clock.",
-   "ff_bits": 81,
+   "ff_bits": 82,
    "file": "src/sync/sync_timebase.sv",
    "handshake": "rate_we and adj_we are one-clock strobes.",
    "latency": "Same clock.",
@@ -1859,17 +1911,37 @@
    "in": "tt_um_normansrule_tiqora_serial/u_soc/u_host",
    "loads": [
     {
-     "bits": 32,
-     "block": "tt_um_normansrule_tiqora_serial/u_soc/u_host",
-     "port": "reg_wdata"
-    },
-    {
      "bits": 8,
      "block": "tt_um_normansrule_tiqora_serial/u_soc/u_host/u_tx",
      "port": "data"
+    },
+    {
+     "bits": 32,
+     "block": "tt_um_normansrule_tiqora_serial/u_soc/u_host/u_wdata_drv",
+     "port": "a"
     }
    ],
    "net": "payload",
+   "width": 32
+  },
+  {
+   "const_bits": 0,
+   "drivers": [
+    {
+     "bits": 32,
+     "block": "tt_um_normansrule_tiqora_serial/u_soc/u_host/u_wdata_drv",
+     "port": "x"
+    }
+   ],
+   "in": "tt_um_normansrule_tiqora_serial/u_soc/u_host",
+   "loads": [
+    {
+     "bits": 32,
+     "block": "tt_um_normansrule_tiqora_serial/u_soc/u_host",
+     "port": "reg_wdata"
+    }
+   ],
+   "net": "reg_wdata",
    "width": 32
   },
   {
@@ -2116,6 +2188,26 @@
    "const_bits": 0,
    "drivers": [
     {
+     "bits": 1,
+     "block": "tt_um_normansrule_tiqora_serial/u_soc/u_sync/u_cmp",
+     "port": "late"
+    }
+   ],
+   "in": "tt_um_normansrule_tiqora_serial/u_soc/u_sync",
+   "loads": [
+    {
+     "bits": 1,
+     "block": "tt_um_normansrule_tiqora_serial/u_soc/u_sync",
+     "port": "status_out"
+    }
+   ],
+   "net": "late",
+   "width": 1
+  },
+  {
+   "const_bits": 0,
+   "drivers": [
+    {
      "bits": 32,
      "block": "tt_um_normansrule_tiqora_serial/u_soc/u_sync/u_time",
      "port": "now"
@@ -2198,7 +2290,7 @@
    "width": 1
   },
   {
-   "const_bits": 13,
+   "const_bits": 12,
    "drivers": [
     {
      "bits": 8,
@@ -2209,6 +2301,11 @@
      "bits": 3,
      "block": "tt_um_normansrule_tiqora_serial/u_soc/u_sync/u_cmp",
      "port": "armed"
+    },
+    {
+     "bits": 1,
+     "block": "tt_um_normansrule_tiqora_serial/u_soc/u_sync/u_cmp",
+     "port": "late"
     },
     {
      "bits": 3,
@@ -2244,7 +2341,7 @@
      "port": "ovf_pin"
     },
     {
-     "bits": 19,
+     "bits": 20,
      "block": "tt_um_normansrule_tiqora_serial/u_soc/u_sync",
      "port": "status_out"
     },
@@ -2343,14 +2440,15 @@
   "command": "python3 docs/tools/atlas.py",
   "sources": {
    "src/sync/sync_capture.sv": "2a14d3051ed4d0f9c8d4c6158cb148cfe515bceb8111fc9da123d9b3f984a907",
-   "src/sync/sync_compare.sv": "979b57164e1255e6881f3e1526ea80ec914d5c096f3d8433f04869617fffa7a0",
+   "src/sync/sync_compare.sv": "906e497a6cff74d1842d599d2db29bedd40fc5a971828a5b69ff29fc9a545055",
    "src/sync/sync_event_fifo.sv": "8fbd9d34936c2624b9292253f31aa6ad31866a2c1c32879ca7a76ef24724c03a",
-   "src/sync/sync_timebase.sv": "c7a8d227e898022290a6fd1fade22e451c9b5adf532139151d7c8872ceb1f1ef",
-   "src/sync/sync_unit.sv": "7063a3b59bd7715cb3dbf95ccca771b2dd78e81fba995bd1c54eae5441270e50",
-   "src/tp_pkg.sv": "8da187b5b062a40778534565ed50fbbe5c70afb2faa444fe44a47f324cdb42cd",
-   "src/tp_sync_soc.sv": "462a14536fd2450134754e5f7c87a1fb90d28c6c95822d8596fed7975f1905aa",
+   "src/sync/sync_timebase.sv": "87d599d0c74435307ca6f45290b608ac9e6fee0e42ccab91e2e8dd5ba3bb32f6",
+   "src/sync/sync_unit.sv": "3bb00c434bcdd053f9879807ac5365614040a1bed7c8e7ffd7cc1d3850dcc462",
+   "src/tp_drive.sv": "a40d4694d3d91a675dafbbbf91b2cda0be2e31e56845b5d821a698b53fac7578",
+   "src/tp_pkg.sv": "49c69ecf3f032b2b59c8796765d878d7c40c7742d6deb421dd6dd7efd326ca78",
+   "src/tp_sync_soc.sv": "afd0f381e78c834224d32fab05b61ea08e26115e823f656b7608423d85e54173",
    "src/tt_um_normansrule_tiqora_serial.sv": "09a201defac0fb179034a01edc9dbbc2f4828b927dc53658c01290469dc57efb",
-   "src/uart/tp_host_uart.sv": "e131a7447cb016ede4b67bfcfdea0d5f9faca7cbfd2d0fc7de93b74e1656c449",
+   "src/uart/tp_host_uart.sv": "f264a0defd82f531c9cd04006a12c2ade98ea40d7be23430972daa3c797a4cd0",
    "src/uart/tp_uart_rx.sv": "74ac23194c71027eff9a5fa8fef0acd5eb32af71e996affae7d25d0c01bc2f1a",
    "src/uart/tp_uart_tx.sv": "32458039699f7e41740457c80a820cc7132a2366a3f64bc58ee1675d674cb49a"
   },

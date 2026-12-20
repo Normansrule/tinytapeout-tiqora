@@ -5,36 +5,42 @@
       "name": "FPGA simulation",
       "steps": [
         {"step": "RTL suites on the serial host port", "state": "done",
-         "evidence": {"label": "measured", "version": "verify-audits, 2026-10-26", "command": "make -C test sim", "result": "62 checks and 5 cocotb tests pass"}},
+         "evidence": {"label": "measured", "version": "main 168fc84, 2026-10-27", "command": "make -C test sim", "result": "62 checks and 5 cocotb tests pass"}},
         {"step": "whole Basys 3 design in simulation", "state": "done",
-         "evidence": {"label": "measured", "version": "v20, 2026-10-18", "command": "make -C fpga/basys3 sim", "result": "7 checks"}}
+         "evidence": {"label": "measured", "version": "main 168fc84, 2026-10-27", "command": "make -C fpga/basys3 sim", "result": "7 checks"}}
       ]
     },
     {
       "name": "Basys 3 board",
       "steps": [
+        {"step": "bitstream from the open flow", "state": "done",
+         "evidence": {"label": "measured", "version": "v23, 2026-12-12", "command": "make -C fpga/basys3 bit-open", "result": "Yosys + nextpnr-xilinx + prjxray bitstream; clk50 123.89 MHz, PASS at 50 MHz"}},
+        {"step": "bitstream netlist at the board pins", "state": "done",
+         "evidence": {"label": "measured", "version": "v24, 2026-12-13", "command": "make -C fpga/basys3 netlist", "result": "7/7, the board bench on the synthesized netlist (Yosys 0.71)"}},
+        {"step": "board qualification checker", "state": "done",
+         "evidence": {"label": "measured", "version": "v27, 2026-12-18", "command": "make -C test qualify", "result": "tpctl qualify self-test 12/12, each failure naming its likely cause, and the unmodified checker passing on the RTL through the pins, with and without the loopback jumper"}},
         {"step": "Vivado bitstream", "state": "todo",
          "next": "make bit in fpga/basys3 on a machine with Vivado"},
         {"step": "running on a real board", "state": "todo",
-         "next": "make prog in fpga/basys3, then drive it from the PC at 115,200 baud"}
+         "next": "load build/open/tiqora_serial_basys3.bit and run python3 sw/tpctl.py -p PORT qualify; it writes qualify_report.md"}
       ]
     },
     {
       "name": "Tiny Tapeout GDS and pre-flight",
       "steps": [
         {"step": "cell area after synthesis, before placement", "state": "done",
-         "evidence": {"label": "measured", "version": "verify-audits, Yosys 0.33, 2026-10-26", "command": "make -C test area", "result": "21,322 µm², 458 flip-flops: 59% of 1x2, with the cells this design's flow excludes (src/synth_exclude.cells) removed"}},
+         "evidence": {"label": "measured", "version": "main 168fc84, Yosys 0.33, 2026-10-27", "command": "make -C test area", "result": "21,322 µm², 458 flip-flops: 59% of 1x2, with the cells this design's flow excludes (src/synth_exclude.cells) removed"}},
         {"step": "place and route at 1x2", "state": "done",
-         "evidence": {"label": "measured", "version": "PR #4 fc8d5d5, LibreLane 3.0.14", "command": "GitHub run 40161260168: gds and gl_test", "result": "clean GDS; local run DRC 0, LVS 0, antenna 0"}},
+         "evidence": {"label": "measured", "version": "src/ as on main 168fc84, LibreLane 3.0.14, open_pdks 8afc8346", "command": "GitHub run 40624495043: gds and gl_test", "result": "clean GDS: DRC 0, LVS 0, antenna 0, 82% utilisation"}},
         {"step": "Tiny Tapeout pre-flight", "state": "done",
-         "evidence": {"label": "measured", "version": "PR #4 fc8d5d5", "command": "GitHub run 40161260168: precheck", "result": "pass"}}
+         "evidence": {"label": "measured", "version": "main 168fc84", "command": "GitHub run 40427835877: precheck", "result": "pass"}}
       ]
     },
     {
       "name": "sky130 timing",
       "steps": [
-        {"step": "signoff timing after routing", "state": "doing",
-         "evidence": {"label": "measured", "version": "verify-audits 2026-10-25, LibreLane 3.0.14 local", "command": "librelane on src/config.json at 1x2", "result": "hold met everywhere (+0.112 ns worst); setup at 50 MHz met at the typical corner (+9.48 ns) and missed at ss_100C_1v60 by 1.30 ns on 29 paths, so about 47 MHz at the slow corner"}}
+        {"step": "signoff timing after routing", "state": "done",
+         "evidence": {"label": "measured", "version": "branch timing-speed-2 3c58720, 2026-11-02, LibreLane 3.0.14, open_pdks 8afc8346", "command": "GitHub run 41474835620: gds, signoff timing per corner", "result": "setup met at all nine corners at 50 MHz: +10.37 ns at the typical corner (nom_tt_025C_1v80), +4.68 ns at the slowest (max_ss_100C_1v60), so about 65 MHz at the slowest corner and 104 MHz typical (estimates from the slack); hold met everywhere (+0.113 ns worst). The run still reports max-slew warnings on 950 pins at max_ss_100C_1v60 and 45 at nom_tt_025C_1v80. Main 168fc84 had +1.43 ns at the slowest corner (GitHub run 40624495043)"}}
       ]
     },
     {

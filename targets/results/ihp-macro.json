@@ -1,0 +1,13 @@
+{
+ "synth": {
+  "tool": "Yosys 0.33",
+  "pdk_label": "IHP-Open-PDK c4b8b4e5 (git)",
+  "liberty": "sg13g2_stdcell_typ_1p20V_25C.lib",
+  "command": "python3 syn/targets/tapeout.py synth ihp-macro --pdk-root $PDK_ROOT",
+  "top": "tiqora_serial_macro",
+  "area_um2": 47123.6,
+  "cells": 3448,
+  "flops": 459,
+  "util_pct": 60.11
+ }
+}

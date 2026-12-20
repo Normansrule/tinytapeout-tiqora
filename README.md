@@ -1,8 +1,16 @@
+<div align="center">
+
 # Tiqora-Serial — hardware timestamps and cycle-exact triggers over USB serial, no CPU
 
 **Tiny Tapeout 1 × 2 tiles · SkyWater sky130 · Apache 2.0 · maintained by [@Normansrule](https://github.com/Normansrule)**
 
-### [▶ Open the project website: normansrule.github.io/tinytapeout-tiqora](https://normansrule.github.io/tinytapeout-tiqora/)
+[**Open the website ▶**](https://normansrule.github.io/tinytapeout-tiqora/) · [**Quick start**](#quick-start) · [**Status**](#status) · [**How you talk to it**](#how-you-talk-to-it)
+
+<img src="docs/images/hero.svg" width="100%" alt="Tiqora-Serial: hardware timestamps and cycle-exact triggers over USB serial, no CPU. Beside the name, the 1 × 2 tile die with every module packed by its measured cell area and coloured by category, and the TRIG0 pin rising on the recorded deadline tick.">
+
+<sub>Banner drawn by <code>docs/tools/hero.py</code> from the measured cell area per module, the atlas categories and the recorded deadline; <code>make -C test docs</code> fails if it drifts.</sub>
+
+</div>
 
 Everything in this repository, explained and explorable in your browser: watch a serial session, type your own command bytes, open the chip atlas and check the evidence behind every number. No install, works on a phone.
 
@@ -11,6 +19,29 @@ Everything in this repository, explained and explorable in your browser: watch a
 <sub>Recorded, not drawn: one window of `make -C test tour`, a simulation of the submitted top module
 driven only through its pins, rendered by `docs/tools/readme_media.py`.
 [Still image](docs/images/explorer/tour.png) for readers with motion turned off.</sub>
+
+<p align="center">
+<a href="docs/images/cards/time.svg"><img src="docs/images/cards/time.svg" width="49%" alt="Triggers on the exact tick: TRIG0 rises on exactly the tick written over serial, however busy the host is."></a> <a href="docs/images/cards/serial.svg"><img src="docs/images/cards/serial.svg" width="49%" alt="Driven over USB serial: Commands at 115,200 baud: a ping answers 5A 01, a register write answers 06."></a><br>
+<a href="docs/images/cards/die.svg"><img src="docs/images/cards/die.svg" width="49%" alt="Two tiles, 140 €: 21,322 µm² of standard cells, 59% of the 1 × 2 die, measured with Yosys 0.33 before placement."></a> <a href="docs/images/cards/evidence.svg"><img src="docs/images/cards/evidence.svg" width="49%" alt="Evidence on every number: Each result says measured, experimental, failed or not done, with the command and version behind it."></a>
+</p>
+
+<sub>Feature cards drawn by `docs/tools/cards.py` from the recorded deadline, the recorded serial session, the measured area and `docs/progress.json`; every number on them is quoted from this README, and `make -C test docs` fails if one drifts. They follow your light or dark setting.</sub>
+
+<details><summary><b>Key features, as text</b></summary>
+
+- **Timestamps in hardware.** Edges on eight inputs are stamped with the 32-bit timebase, to the
+  20 ns clock, and queued until the host reads them.
+- **Triggers on the exact tick.** Three deadline outputs rise on the programmed tick, however
+  busy the host is.
+- **No processor to program.** Six-byte commands over 115,200 baud serial; a Python library and
+  command line (`sw/tpctl.py`) do the talking.
+- **Same timing unit as Tiqora**, checked byte for byte by `make -C test shared`.
+- **Evidence on every number**: measured (with command and version), experimental, failed or not
+  done yet.
+- **An explorer you can open offline**: recorded tours, a protocol lab, a lab where you fire your
+  own deadline, and a zoom from a grain of salt down to one flip-flop.
+
+</details>
 
 > **Tiqora-Serial was called TinyPulse-Serial until October 2026.** The serial protocol,
 > register map and pin functions are unchanged.
@@ -29,22 +60,14 @@ existing microcontroller, and you only need precise timing from the chip. Use th
 microcontroller when the chip should run your code on its own.
 
 It exists as tested RTL and a clean layout, not yet as a chip. At 1 × 2, the size it submits, the
-Tiny Tapeout GDS, pre-flight and gate-level workflows pass (GitHub run 40161260168). One result misses: setup
-timing at the slow corner, by 1.30 ns at 50 MHz (local LibreLane 3.0.14 run).
+Tiny Tapeout GDS, pre-flight and gate-level workflows pass, and the routed layout meets setup and
+hold timing at 50 MHz at all nine corners, +4.68 ns at the slowest (GitHub run 41474835620, branch timing-speed-2).
 
-**Key features**
+### Your first five minutes
 
-- **Timestamps in hardware.** Edges on eight inputs are stamped with the 32-bit timebase, to the
-  20 ns clock, and queued until the host reads them.
-- **Triggers on the exact tick.** Three deadline outputs rise on the programmed tick, however
-  busy the host is.
-- **No processor to program.** Six-byte commands over 115,200 baud serial; a Python library and
-  command line (`sw/tpctl.py`) do the talking.
-- **Same timing unit as Tiqora**, checked byte for byte by `make -C test shared`.
-- **Evidence on every number**: measured (with command and version), experimental, failed or not
-  done yet.
-- **An explorer you can open offline**: recorded tours, a protocol lab, a lab where you fire your
-  own deadline, and a zoom from a grain of salt down to one flip-flop.
+1. **Fire a deadline of your own** on the [overview](https://normansrule.github.io/tinytapeout-tiqora/#dl-h): choose a tick and watch TRIG0 land on it, computed from the recorded tour.
+2. **Open the logic** [one level down](https://normansrule.github.io/tinytapeout-tiqora/#sc-h): step the deadline channel clock by clock, then choose any part of the drawing to light its wires and read its line of RTL.
+3. **Type your own command bytes** in the [tours](https://normansrule.github.io/tinytapeout-tiqora/tours.html) and see the serial frames and the chip's reply, or go straight to the [Quick start](#quick-start) with a board.
 
 ### Explore it
 
@@ -55,6 +78,8 @@ timing at the slow corner, by 1.30 ns at 50 MHz (local LibreLane 3.0.14 run).
 | [**Chip atlas**](https://normansrule.github.io/tinytapeout-tiqora/atlas.html) | every block from the elaborated RTL: ports, legal values, behaviour, tests, connections you can follow |
 | [**Physical design**](https://normansrule.github.io/tinytapeout-tiqora/physical.html) | measured cell area per block against the 1 × 2 die, and the routed 1 × 2 layout with its sign-off numbers; zoom into every wire and send a clock edge down the real clock tree |
 | [**Evidence**](https://normansrule.github.io/tinytapeout-tiqora/evidence.html) | the ladder from RTL tests to silicon, with the command behind every rung |
+| [**Design review**](https://normansrule.github.io/tinytapeout-tiqora/review.html) | the whole chip as a slide deck in the order a tape-out course reviews one: motivation, area, timing, the tape-out and FPGA flows, the bring-up ladder, the verification plan, risks; arrow keys, O for the overview, S for the speaker view with notes and a clock, P to print |
+| [**Verification plan**](docs/VPLAN.md) | every feature against every way it is checked (simulation, formal, gate level, FPGA, bring-up), each name looked up in the real Makefiles, proofs and tests on every build; gaps are named with their reason |
 
 The same pages are in `docs/site/` and open from a clone with no network.
 The links above are the GitHub Pages copy, published by `.github/workflows/pages.yaml` on every push to
@@ -80,13 +105,15 @@ Where the Tiny Tapeout tile stands on the way to silicon. Each rung needs the on
 
 | Stage | State | Evidence |
 |---|---|---|
-| RTL tested | ✅ done | 62 checks (30 host port; 28 framing, bad input, queue loss, reconnection and bursts; 4 timing-unit reference model), 5 cocotb tests from the pins, recorded tour 13/13 (`make -C test sim`; verify-audits 2026-10-26) |
-| Formally checked | ⬜ not done | no formal proofs exist for this design |
-| Synthesized | ✅ done | 21,322 µm², 458 flip-flops, 59% of the 1 × 2 die (`make -C test area`, Yosys 0.33, verify-audits 2026-10-26, with the cells this design's flow excludes (src/synth_exclude.cells) removed) |
-| Placed and routed | ✅ done | 1 × 2: `gds` and `gl_test` pass (GitHub run 40161260168); local LibreLane 3.0.14 run: DRC 0, LVS 0, antenna 0, 80% utilisation |
-| Timing checked | ❌ missed at the slow corner | local LibreLane 3.0.14 run at 1 × 2: hold met everywhere (+0.112 ns worst); setup at 50 MHz met at the typical corner (+9.48 ns) and missed at ss_100C_1v60 by 1.30 ns on 29 paths, so about 47 MHz at the slow corner |
-| Submitted, fabricated, measured | ⬜ not yet | the Tiny Tapeout pre-flight passes at 1 × 2 (GitHub run 40161260168); submitting is the owner's step |
+| RTL tested | ✅ done | 62 checks (30 host port; 28 framing, bad input, queue loss, reconnection and bursts; 4 timing-unit reference model), 5 cocotb tests from the pins, recorded tour 13/13 (`make -C test sim`; main 168fc84, 2026-10-27) |
+| Formally checked | ✅ done | 12 proofs. 6 bounded 8 clocks from reset then 4-induction: timebase, deadline comparator (armed and free-running), event queue, capture lanes (plain and with the glitch filter). 5 by Yosys SAT temporal induction for the host port: the UART transmitter (8N1 frames exactly, at the chip's divisor and a small one), the receiver against a ghost sender (every good frame delivered once with its byte, a bad stop bit dropped and its false restart rejected; two divisors), and the command protocol against a reference (one register access per complete command, exactly the documented reply bytes). 1 for the host software: `tpctl`'s wave meter run symbolically with z3, equal to its reference for every 27-bit timestamp over all 262,143 event sequences of up to 8 events. 27 of 27 RTL mutants and 6 of 6 wave-meter mutants caught, each by a failing proof (`make -C test formal formal-mutants`; v28, 2026-12-20, Yosys 0.33, z3 4.8.12, Python z3 5.5.0) |
+| Synthesized | ✅ done | 21,322 µm², 458 flip-flops, 59% of the 1 × 2 die (`make -C test area`, Yosys 0.33, main 168fc84, 2026-10-27, with the cells this design's flow excludes (src/synth_exclude.cells) removed) |
+| Placed and routed | ✅ done | 1 × 2: `gds` and `gl_test` pass (GitHub run 40427835877); GitHub run 40624495043: DRC 0, LVS 0, antenna 0, 82% utilisation |
+| Timing checked | ✅ met at every corner | GitHub run 41474835620 (branch timing-speed-2 3c58720, 2026-11-02, LibreLane 3.0.14, open_pdks 8afc8346; tt-gds-action ttsky26d), 1 × 2: setup met at all nine corners at 50 MHz: +10.37 ns at the typical corner (nom_tt_025C_1v80), +4.68 ns at the slowest (max_ss_100C_1v60), so about 65 MHz at the slowest corner and 104 MHz typical (estimates from the slack); hold met everywhere (+0.113 ns worst). The run still reports max-slew warnings on 950 pins at max_ss_100C_1v60 and 45 at nom_tt_025C_1v80. Main 168fc84 had +1.43 ns at the slowest corner (GitHub run 40624495043) |
+| Submitted, fabricated, measured | ⬜ not yet | the Tiny Tapeout pre-flight passes at 1 × 2 (GitHub run 40427835877); submitting is the owner's step |
 | FPGA board | ⬜ not yet | the Basys 3 design passes in simulation, 7 checks; nothing has run on a board |
+
+**[Preliminary datasheet](docs/DATASHEET.md)**: pins, registers, serial protocol, timing, limitations and status on one page, generated from the RTL, `info.yaml` and `docs/progress.json` by `docs/tools/datasheet.py`. Every number is labelled measured (version, command), by design (RTL file) or estimate, and `make -C test docs` fails if a claim stops matching the test or RTL line behind it.
 
 <!-- progress:begin (generated by docs/tools/progress.py from docs/progress.json; do not edit) -->
 
@@ -96,14 +123,17 @@ Where Tiqora-Serial stands on the way to silicon. Every ✅ and 🔄 below names
 
 | Milestone | Progress | Step | State | Evidence or next step |
 |---|---|---|---|---|
-| **FPGA simulation** | `██████████` 2/2 | RTL suites on the serial host port | ✅ | 62 checks and 5 cocotb tests pass; measured (verify-audits, 2026-10-26, `make -C test sim`) |
-|  |  | whole Basys 3 design in simulation | ✅ | 7 checks; measured (v20, 2026-10-18, `make -C fpga/basys3 sim`) |
-| **Basys 3 board** | `░░░░░░░░░░` 0/2 | Vivado bitstream | ⬜ | next: make bit in fpga/basys3 on a machine with Vivado |
-|  |  | running on a real board | ⬜ | next: make prog in fpga/basys3, then drive it from the PC at 115,200 baud |
-| **Tiny Tapeout GDS and pre-flight** | `██████████` 3/3 | cell area after synthesis, before placement | ✅ | 21,322 µm², 458 flip-flops: 59% of 1x2, with the cells this design's flow excludes (src/synth_exclude.cells) removed; measured (verify-audits, Yosys 0.33, 2026-10-26, `make -C test area`) |
-|  |  | place and route at 1x2 | ✅ | clean GDS; local run DRC 0, LVS 0, antenna 0; measured (PR #4 fc8d5d5, LibreLane 3.0.14, `GitHub run 40161260168: gds and gl_test`) |
-|  |  | Tiny Tapeout pre-flight | ✅ | pass; measured (PR #4 fc8d5d5, `GitHub run 40161260168: precheck`) |
-| **sky130 timing** | `░░░░░░░░░░` 0/1 | signoff timing after routing | 🔄 | hold met everywhere (+0.112 ns worst); setup at 50 MHz met at the typical corner (+9.48 ns) and missed at ss_100C_1v60 by 1.30 ns on 29 paths, so about 47 MHz at the slow corner; measured (verify-audits 2026-10-25, LibreLane 3.0.14 local, `librelane on src/config.json at 1x2`) |
+| **FPGA simulation** | `██████████` 2/2 | RTL suites on the serial host port | ✅ | 62 checks and 5 cocotb tests pass; measured (main 168fc84, 2026-10-27, `make -C test sim`) |
+|  |  | whole Basys 3 design in simulation | ✅ | 7 checks; measured (main 168fc84, 2026-10-27, `make -C fpga/basys3 sim`) |
+| **Basys 3 board** | `██████░░░░` 3/5 | bitstream from the open flow | ✅ | Yosys + nextpnr-xilinx + prjxray bitstream; clk50 123.89 MHz, PASS at 50 MHz; measured (v23, 2026-12-12, `make -C fpga/basys3 bit-open`) |
+|  |  | bitstream netlist at the board pins | ✅ | 7/7, the board bench on the synthesized netlist (Yosys 0.71); measured (v24, 2026-12-13, `make -C fpga/basys3 netlist`) |
+|  |  | board qualification checker | ✅ | tpctl qualify self-test 12/12, each failure naming its likely cause, and the unmodified checker passing on the RTL through the pins, with and without the loopback jumper; measured (v27, 2026-12-18, `make -C test qualify`) |
+|  |  | Vivado bitstream | ⬜ | next: make bit in fpga/basys3 on a machine with Vivado |
+|  |  | running on a real board | ⬜ | next: load build/open/tiqora_serial_basys3.bit and run python3 sw/tpctl.py -p PORT qualify; it writes qualify_report.md |
+| **Tiny Tapeout GDS and pre-flight** | `██████████` 3/3 | cell area after synthesis, before placement | ✅ | 21,322 µm², 458 flip-flops: 59% of 1x2, with the cells this design's flow excludes (src/synth_exclude.cells) removed; measured (main 168fc84, Yosys 0.33, 2026-10-27, `make -C test area`) |
+|  |  | place and route at 1x2 | ✅ | clean GDS: DRC 0, LVS 0, antenna 0, 82% utilisation; measured (src/ as on main 168fc84, LibreLane 3.0.14, open_pdks 8afc8346, `GitHub run 40624495043: gds and gl_test`) |
+|  |  | Tiny Tapeout pre-flight | ✅ | pass; measured (main 168fc84, `GitHub run 40427835877: precheck`) |
+| **sky130 timing** | `██████████` 1/1 | signoff timing after routing | ✅ | setup met at all nine corners at 50 MHz: +10.37 ns at the typical corner (nom_tt_025C_1v80), +4.68 ns at the slowest (max_ss_100C_1v60), so about 65 MHz at the slowest corner and 104 MHz typical (estimates from the slack); hold met everywhere (+0.113 ns worst). The run still reports max-slew warnings on 950 pins at max_ss_100C_1v60 and 45 at nom_tt_025C_1v80. Main 168fc84 had +1.43 ns at the slowest corner (GitHub run 40624495043); measured (branch timing-speed-2 3c58720, 2026-11-02, LibreLane 3.0.14, open_pdks 8afc8346, `GitHub run 41474835620: gds, signoff timing per corner`) |
 | **Silicon** | `░░░░░░░░░░` 0/2 | shuttle submission | ⬜ | next: after a clean GDS and pre-flight |
 |  |  | first chip tested | ⬜ | next: after the shuttle returns |
 
@@ -167,7 +197,10 @@ The routed 1 × 2 layout is shown with its sign-off numbers on the
 The same RTL runs on a [Digilent Basys 3](fpga/basys3/README.md) (Artix-7) with nothing attached.
 The board's USB port is the host link, so `sw/tpctl.py` works unchanged; the buttons are capture
 inputs and the LEDs show the triggers and the event queue. `make sim` in `fpga/basys3` checks the
-whole board design first (7 of 7), and `make bit && make prog` loads it with Vivado.
+whole board design first (7 of 7), and `make bit && make prog` loads it with Vivado. Without Vivado,
+`make bit-open` builds the bitstream with Yosys, nextpnr-xilinx and prjxray; then
+`python3 sw/tpctl.py -p PORT qualify` checks the board and writes `qualify_report.md`
+([how](fpga/basys3/README.md#qualify-your-board-in-one-command)).
 
 ![A simulated Basys 3 talking to a PC: ping, two TIME reads, a CFG write, a BTNL press read back as an event, and a pulse on TRIG0, with the bytes in hex](docs/images/explorer/fpga.gif)
 
@@ -232,6 +265,32 @@ clock. The baud rate is `clk_hz / 434`, fixed in silicon, so a 25 MHz tile
 clock gives 57,600 baud.
 
 ---
+
+## Blueprint: the whole design on one sheet
+
+[![Tiqora-Serial drawn as a blueprint: every block with its measured area and flip-flops, every bus with its width, the Tiny Tapeout pins around the top level, and the cell area packed to scale inside the die outline](docs/images/blueprint.svg)](docs/images/blueprint.svg)
+
+<sub>Drawn, never hand-edited, by `docs/tools/blueprint.py` from `docs/site/data/atlas.json`, which
+`docs/tools/atlas.py` builds from Yosys elaborating the submitted RTL. Areas are measured
+(Yosys 0.33, sky130_fd_sc_hd typical corner, per module before placement); view A is to scale, the
+schematics are not. `make -C test docs` checks that every block, net and number on the sheet matches the
+atlas, that no wire crosses a box, and that eight broken copies are caught (`blueprint.py --mutants`).
+[Open the interactive sheet](https://normansrule.github.io/tinytapeout-tiqora/blueprint.html): Tab or click a block for its ports, connections and tests;
+Enter on a block with a balloon jumps to its detail. `make -C test blueprint` also drives that page in a browser.</sub>
+
+## Design review: tape-out, bring-up, FPGA
+
+| The tape-out flow | Where the area goes | The bring-up ladder |
+|---|---|---|
+| [![The tape-out flow slide: every step from RTL to first silicon, each marked done or not yet with the run that measured it](docs/images/explorer/review-flow.png)](https://normansrule.github.io/tinytapeout-tiqora/review.html) | [![The area slide: the total, every block biggest first, and a look inside the biggest](docs/images/explorer/review-area.png)](https://normansrule.github.io/tinytapeout-tiqora/review.html) | [![The bring-up ladder slide: each rung, what it observes and what passing proves](docs/images/explorer/review-ladder.png)](https://normansrule.github.io/tinytapeout-tiqora/review.html) |
+| **The verification plan** | **The speaker view (S)** | |
+| [![The verification-plan slide: every feature against simulation, formal, gate level, FPGA and bring-up, each cell naming its real checks and how many deliberate breaks they catch, gaps hatched with their reason](docs/images/explorer/review-matrix.png)](docs/VPLAN.md) | [![The speaker view: the current slide large, the next one small, the notes for this slide, a talk clock, a slide clock and the pace against the planned length](docs/images/explorer/review-speaker.png)](https://normansrule.github.io/tinytapeout-tiqora/review.html) | |
+
+<sub>[Open the deck](https://normansrule.github.io/tinytapeout-tiqora/review.html): one self-contained page, 16:9 slides, prints one slide per page.
+Generated by `docs/tools/review.py` from `docs/review.json`, `docs/progress.json`, `docs/datasheet.json`, the atlas and `info.yaml`:
+every number on a slide is a measurement with its version and command, a design fact with the file that states it, or an estimate with its basis,
+and `make -C test docs` fails if a slide states a number its source does not (`review.py --mutants` breaks the deck on purpose to show it does).
+The bring-up ladder is real code: `tpctl.py qualify` from any computer climbs link, clock, step and train, and names the likely cause of the first that fails. Pictures by `docs/tools/site_shots.py`.</sub>
 
 ## Pin map
 
@@ -320,7 +379,7 @@ Same map as the full chip. `aa` is the offset.
 |---|---|---|---|
 | 0 | TIME | R | Current 32-bit timebase |
 | 1 | EVENT | R | Oldest queued event. **Reading pops it.** |
-| 2 | STAT | R | Status word |
+| 2 | STAT | R | Status word (bit 6 overflow is sticky until reset; bit 7 reads 0) |
 | 3 | CFG | W | Capture enable and edge selection |
 | 4 | CMP0 | W | Arm trigger 0 at this timebase value |
 | 5 | CMP1 | W | Arm trigger 1 at this timebase value |
@@ -341,6 +400,30 @@ chip — see its README.
 
 <sub>Recorded from `make -C test tour` and drawn by `docs/tools/motion.py`. [Step through it](https://normansrule.github.io/tinytapeout-tiqora/tours.html#seq=deadline). With reduced motion on, it is a still of the whole window.</sub>
 
+**And inside the timing unit, the logic itself.** The same recording, one level down: deadline
+channel 0 of `src/sync/sync_compare.sv` drawn as gates and registers, every wire lit by the value
+the testbench read inside the RTL on that clock. The channel stores the deadline minus one, a
+subtractor compares it with the timebase every clock, and `fire` rises one clock early because the
+pin comes out of a register: so the pin rises on the deadline itself.
+
+![Recorded from the RTL: deadline channel 0 drawn as logic, lit clock by clock, from arming to the trigger pin rising on exactly the deadline tick](docs/images/schematic_deadline.svg)
+
+<sub>Probed inside `sync_compare` by `test/tb_tour.sv` during `make -C test tour`; `docs/tools/schematic.py` checks every clock against the RTL's equations before drawing it. [Step through it on the website](https://normansrule.github.io/tinytapeout-tiqora/#sc-h): play, pause, or use the arrow keys.</sub>
+
+**A deadline, step by step**, as the same recording tells it:
+
+<!-- steps:begin (generated by docs/tools/cards.py from docs/site/data/schematic.json; do not edit) -->
+
+| Step | Tick | What the recording shows |
+|---|---:|---|
+| **Arm** | 94,217 | Channel 0 is armed for tick 111,242 by a CMP0 write over serial: arm_time carries it and arm_we is high. The -1 makes 111,241, and the multiplexer steers it into the deadline register at this clock edge. reached is already 1, against the register's reset value, but armed is 0, so the AND gate holds fire low. |
+| **Count** | 94,218 | The register holds 111,241 and armed is 1. now - (deadline - 1) = -17,023: negative, so reached is 0. From here the same subtraction runs on every clock, and nothing outside the timing unit takes part. |
+| **Reached** | 111,241 | now = 111,241 = deadline - 1. The difference is 0, so reached rises, and with armed at 1 the AND gate raises fire. Nothing has moved yet: fire is a wire, and the clock edge has not come. |
+| **Fire** | 111,242 | The clock edge. The counter loads pw = 8 and armed clears. The counter is not zero, so TRIG0 on uo_out[0] goes high on this clock, when now = 111,242: the deadline exactly, 0 ticks late. |
+| **Pulse ends** | 111,250 | The counter reaches 0 and TRIG0 falls: a pulse of exactly 8 clocks. reached stays 1, since the deadline is now in the past, but armed is 0, so nothing fires again. |
+
+<!-- steps:end -->
+
 **An edge, queued and read.** A capture pin's edge becomes a timestamped event at once; a serial read pops it:
 
 ![Recorded from the RTL: an edge on CAP0 queued as an event, then popped by a serial read](docs/images/motion/event.svg)
@@ -354,7 +437,7 @@ dependencies beyond `pyserial`, and its protocol encoding is covered by a
 self-test that runs with no hardware at all:
 
 ```bash
-python3 sw/tpctl.py selftest          # 18 checks, no chip needed
+python3 sw/tpctl.py selftest          # 27 checks, no chip needed
 ```
 
 ### Command line
@@ -368,6 +451,10 @@ tpctl.py -p PORT arm 0 0.010          # fire trigger 0 in 10 ms
 tpctl.py -p PORT pulse 0b101          # fire triggers 0 and 2 now
 tpctl.py -p PORT drain                # print queued events
 tpctl.py -p PORT watch                # stream events until Ctrl-C
+tpctl.py -p PORT freq 0               # frequency and duty cycle on CAP0, to the tick
+tpctl.py -p PORT train 0 20 5         # 5 pulses on TRIG0 at 20 Hz, each on an exact tick
+tpctl.py -p PORT qualify              # board check: link, clock, ADJ step, pulse train; writes qualify_report.md
+tpctl.py -p PORT qualify --loopback   # and loop: TRIG0 jumpered to CAP0, the chip times its own pulses
 tpctl.py -p PORT read 2               # raw register read
 tpctl.py -p PORT write 7 0x40         # raw register write
 ```
@@ -384,9 +471,11 @@ Add `--clock 25000000 --baud 57600` if you run the tile at another clock.
 | `configure_capture(enable, falling, both_edges)` | Which pins capture, and on which edge |
 | `status()` | Decoded `Status`: queue depth, overflow, armed mask, live pin levels |
 | `pop()` / `drain()` / `events()` | One event, all queued events, or a stream |
+| `measure_wave(channel, periods)` | Frequency, duty cycle and period spread of a square wave on one pin, from the chip's timestamps: exact to the tick, or `LostEdge` if the serial link cannot keep up (edges about 1 ms apart or more at 115200 baud; `wave_from_events()` does the same for events you already have) |
 | `set_pulse_width(ticks)` | Trigger pulse width |
 | `arm(channel, at)` | Fire a trigger on an exact timebase value |
 | `pulse(mask)` | Fire trigger channels immediately |
+| `pulse_train(channel, period, n, width=None)` | `n` trigger pulses exactly `period` ticks apart, each armed on its timebase tick; refuses (`ValueError`) a period the serial link cannot keep up with, and raises `TiqoraError` rather than fire late. `min_train_period()` gives that limit (about 2.2 ms at 115200 baud: 25 bytes of 10 bits, estimate from the byte count; add `host_latency` for your USB adapter) |
 | `step(delta_ticks)` | Jump the clock. Coarse; use once. |
 | `trim(ppm)` | Slew the clock. Never makes a timestamp go backwards. |
 
@@ -415,14 +504,19 @@ at an internal flip-flop.
 
 | Check | Result |
 |---|---|
-| `tb_uart.sv`, driving only the serial pins | **30 / 30** |
-| `tb_proto.sv`, framing errors, glitches, all 253 unknown commands, partial frames, unmapped addresses, late bytes, queue loss, reconnection, bursts | **28 / 28** |
+| `tb_uart.sv`, driving only the serial pins, including clock-rate trims of +0.5, -0.5 and 0 ticks per clock measured exactly | **36 / 36** |
+| `tb_proto.sv`, framing errors, glitches, all 253 unknown commands, partial frames, unmapped addresses, late bytes, queue loss, reconnection, bursts, STAT bit 7 (no LATE flag here), late deadlines, reply coherence, two edges in one clock | **41 / 41** |
+| `make fuzz`, random host traffic (writes, reads, pings, cut frames, random command bytes, bytes sent mid-reply) against `test/fuzz.py`'s own protocol model: every reply byte and every register access compared, about 1,000 bytes per seed; `make audit-mutants` breaks the port 3 ways for it, one of which `tb_proto` and `tb_uart` miss | **4 seeds × 5 checks** |
 | `sync_model.py`, the timing unit against a Python reference model, every output on every clock, three builds, and no pin event lost without overflow | **4 / 4** |
-| `test.py` cocotb, through the Tiny Tapeout pin interface | **5 / 5** |
-| `tpctl.py selftest`, host protocol with no hardware | **18 / 18** |
+| `make syncdiff`, the same model on the timing unit inside the chip as the UART host port drives it in `tb_uart` and `tb_proto` (`test/sync_tap.sv`), every output on every clock; Tiqora runs it on its CPU front end | **2 / 2** |
+| `test.py` cocotb, through the Tiny Tapeout pin interface, including the host wave meter on a 120,000-clock wave measured exactly, a too-fast wave reported as `LostEdge`, a host pulse train landing every pulse on its exact tick, and the board qualification (`tpctl.py qualify`) passing on the RTL, also with a TRIG0-to-CAP0 jumper (`--loopback`) | **10 / 10** |
+| `tpctl.py selftest`, host protocol and the wave meter's decoder (wrap, lost edge, marks) and the pulse-train limit, with no hardware | **27 / 27** |
+| `make coverage`, the same benches rebuilt with Verilator 5.020: each must pass there too, and line and toggle coverage of `src/` must stay at the measured floor. The 7 unrun lines are the tied-off Xpulse port, the LATE compare this tile leaves out, and FSM `default` arms no reset state reaches | **94.8% line, 68.0% toggle** |
+| `make formal`, the timing unit proven for every input sequence (bounded 8 clocks, then 4-induction): exact counting, fire on the armed tick, pulse width, an event queue that keeps every event in order or flags overflow, a pin edge captured a constant 3 clocks later; `make formal-mutants` breaks it 16 ways | **6 / 6 proven, 16 / 16 mutants caught** |
 | Verilator `-Wall` | **clean** (two documented waivers) |
 | Yosys elaboration | **passes, no latches** |
 | Shared sync blocks and their reference model | **byte-identical** to the main Tiqora chip, checked by `make shared` against a SHA-256 manifest kept in both repositories |
+| Timing-unit speed rewrites | **proven equivalent** by `make equiv` (Yosys SAT, k-induction, and equiv_induct for the operand select): the timebase carry look-ahead, the comparator's stored deadline − 1 and the late operand select in `sync_unit` behave exactly like the plain versions they replaced; 3 mutants each caught (needs a native Yosys, so not in `make sim`) |
 
 The serial test does everything a host would: ping, reject garbage, read the
 running timebase, configure capture, capture an edge and read the event back,
@@ -439,6 +533,8 @@ acknowledged and change nothing. Only the low four address bits are decoded. A t
 the 2-deep event queue is dropped and raises the overflow pin and STAT bit; the two queued events
 read back oldest first, and the flag stays set after the queue drains until reset. Reset recovers
 a link left mid-frame: nothing of the cut frame is committed and the next ping answers.
+Tiqora's STAT bit 7 (LATE, set when a deadline fires after its tick) is not built in this chip,
+because the tile did not route with it; here bit 7 always reads 0.
 
 Two limits follow from the design and are now measured rather than assumed:
 
@@ -448,24 +544,53 @@ Two limits follow from the design and are now measured rather than assumed:
   and the next bytes it receives finish that frame. A write cut short and followed by new commands
   commits those bytes as its data. After a host-side timeout, reset the chip, or send the missing
   bytes of a frame you know the state of, before trusting the link again.
+* **A late deadline fires at once, and nothing says it was late.** A write takes six bytes
+  (26,040 clocks, about 0.5 ms, at 115,200 baud and 50 MHz), so a host cannot hit an exact tick that close. A deadline
+  that has already passed when the write commits fires on the next clock, with the programmed
+  pulse width (measured: `make -C test proto`, 1,698 ticks late in the bench). Arm deadlines well
+  ahead, or read TIME back to see how much margin there was.
+* **The window is 2^31 ticks.** The comparator takes the signed difference, so a deadline up to
+  2^31 - 1 ticks ahead waits (about 43 s at 50 MHz), and one further ahead reads as late and fires
+  at once. Both sides are checked with 5,000 ticks of margin.
+
+A read reply is one sample: the port loads the whole word in the clock it reads the register, so
+the four bytes of a TIME reply belong to one tick even though the timebase moves about 700 ticks
+while they are sent, and an edge captured while an EVENT reply is going out waits for the next
+read (both checked in `make proto`).
 
 The timing unit's reference model (`make -C test syncref`) found that an edge arriving while a
 multi-pin burst was still being queued (up to 7 clocks) replaced the waiting events without a
 trace. Fixed 2026-10-26 in the timing unit shared with Tiqora: the waiting events are still
 dropped, but the overflow flag now says so, and `make proto` checks it.
 
-What has *not* been done yet: setup timing at the slow corner (it misses by 1.30 ns at 50 MHz),
-and a run on a real Basys 3. The area has been
+What has *not* been done yet: a run on a real Basys 3. The area has been
 measured against the real sky130 library; see [Area](#area).
 
 ---
+
+## Manufacturing facts
+
+| | |
+|---|---|
+| Process / PDK | SkyWater SKY130 (130 nm), sky130A from open_pdks `8afc8346`, cells `sky130_fd_sc_hd` |
+| Die area | 161.00 × 225.76 µm = 36,347 µm² (1 × 2 Tiny Tapeout tiles) |
+| IOs | 24 general-purpose (8 in, 8 out, 8 bidirectional) + `clk` + `rst_n`, all used; whole chip: 64-pin QFN |
+| IO cell | `sky130_ef_io__gpiov2_pad`, 80.000 µm wide (its pitch when abutted) × 197.965 µm, from the PDK's LEF |
+| Metal layers | li1, met1 to met4 used; met5 is Tiny Tapeout's power grid |
+| Power | core 1.8 V (`VPWR`), ground 0 V (`VGND`), pad IO 3.3 V on the demo board (1.71 to 5.5 V allowed) |
+| Other IP needed | Tiny Tapeout pad ring, multiplexer and power grid; a host computer on the serial port |
+
+Every row with its source file, command or GitHub run, including how to read the IO cell
+pitch yourself: [docs/MANUFACTURING.md](docs/MANUFACTURING.md). What it is good for at 130 nm
+and on smaller processes: [docs/APPLICATIONS.md](docs/APPLICATIONS.md). Tape-out and FPGA
+references: [docs/LIBRARY.md](docs/LIBRARY.md).
 
 ## Area
 
 **Measured**, not estimated. Yosys maps the design onto the real sky130_fd_sc_hd standard cell
 library, minus the cells this design's flow excludes (`src/synth_exclude.cells`: the PDK's
 `no_synth.cells` without its drive-strength-1 entries): 2,529 cells, 458 of them flip-flops,
-**21,322 µm²** (measured, verify-audits 2026-10-26, Yosys 0.33, `make -C test area`).
+**21,322 µm²** (measured, main 168fc84, 2026-10-27, Yosys 0.33, `make -C test area`).
 
 | Tile | At 60% utilisation | At 70% | Verdict |
 |---|---:|---:|---|
@@ -474,7 +599,7 @@ library, minus the cells this design's flow excludes (`src/synth_exclude.cells`:
 | 2x2 | 47% | 40% | plenty of room |
 
 That is 59% of the 1 × 2 die before the flow adds buffers, taps and clock tree; after placement
-the cells fill 80% of the core (local LibreLane 3.0.14 run). With the PDK's default list, which
+the cells fill 82% of the core (GitHub run 40624495043). With the PDK's default list, which
 also bans the drive-strength-1 cells, the same design is 25,033 µm², 69% of the die, and placement
 fails with `DPL-0036`. That is why `src/config.json` points LibreLane at `src/synth_exclude.cells`.
 
@@ -517,7 +642,7 @@ make tour     # only the recorded tour (13 checks); then python3 ../docs/tools/t
 make lint     # Verilator -Wall
 make synth    # Yosys elaboration
 make area LIB=<path>   # real sky130 area: cells, flip-flops, fit per tile size
-make          # the cocotb tests, from the pins only (5 tests)
+make          # the cocotb tests, from the pins only (9 tests)
 make -C ../fpga/basys3 sim   # the whole Basys 3 board design (7 checks)
 ```
 

@@ -36,14 +36,14 @@ microcontroller when the chip should run your code on its own.
 
 | | |
 |---|---|
-| ✅ **RTL simulation** | 62 checks: 58 on the serial host port, 28 of them on framing errors, unknown commands, partial frames, late bytes, queue loss, reconnection and bursts, and 4 comparing the timing unit with a reference model (`cd test && make sim`), plus 5 cocotb tests from the pins only |
-| ✅ **FPGA (simulated)** | the whole Digilent Basys 3 design, driven like a PC at 115,200 baud: 7 checks (`make -C fpga/basys3 sim`) |
-| ✅ **Area (verify-audits 2026-10-26)** | 21,322 µm², 458 flip-flops, 59% of the 1 × 2 die (`make area`) |
-| ✅ **Docs** | every link, image, `make` target and script mentioned exists (`make docs`, part of `make sim`) |
-| ✅ **Place and route at 1 × 2** | the Tiny Tapeout `gds`, pre-flight and gate-level workflows pass (GitHub run 40161260168); local LibreLane 3.0.14 run: DRC 0, LVS 0, antenna 0 |
-| ❌ **Setup timing, slow corner** | misses by 1.30 ns at 50 MHz at ss_100C_1v60 (29 paths), about 47 MHz there; met at the typical corner (+9.48 ns); hold met everywhere |
-| ⏳ **FPGA board** | Vivado build and a real Basys 3: `make bit && make prog` in `fpga/basys3` |
-| ⏳ **Silicon** | after submission to a Tiny Tapeout shuttle |
+| ✅ **RTL simulation (main 168fc84, 2026-10-27)** | 62 checks: 58 on the serial host port, 28 of them on framing errors, unknown commands, partial frames, late bytes, queue loss, reconnection and bursts, and 4 comparing the timing unit with a reference model (`cd test && make sim`), plus 5 cocotb tests from the pins only |
+| ✅ **FPGA, simulated (main 168fc84, 2026-10-27)** | the whole Digilent Basys 3 design, driven like a PC at 115,200 baud: 7 checks (`make -C fpga/basys3 sim`) |
+| ✅ **Area (main 168fc84, 2026-10-27)** | 21,322 µm², 458 flip-flops, 59% of the 1 × 2 die (`make area`) |
+| ✅ **Docs (main 168fc84, 2026-10-27)** | every link, image, `make` target and script mentioned exists (`make docs`, part of `make sim`) |
+| ✅ **Place and route at 1 × 2 (main 168fc84)** | the Tiny Tapeout `gds`, pre-flight and gate-level workflows pass, and the flow reports DRC, LVS and antenna passed (GitHub run 40427835877); GitHub run 40624495043: DRC 0, LVS 0, antenna 0, 82% utilisation |
+| ✅ **Routed timing at 50 MHz** | setup met at all nine corners at 50 MHz: +10.37 ns at the typical corner (nom_tt_025C_1v80), +4.68 ns at the slowest (max_ss_100C_1v60), so about 65 MHz at the slowest corner and 104 MHz typical (estimates from the slack); hold met everywhere (+0.113 ns worst). The run still reports max-slew warnings on 950 pins at max_ss_100C_1v60 and 45 at nom_tt_025C_1v80. Main 168fc84 had +1.43 ns at the slowest corner (GitHub run 40624495043) (GitHub run 41474835620, branch timing-speed-2 3c58720) |
+| ⬜ **FPGA board (not yet)** | Vivado build and a real Basys 3: `make bit && make prog` in `fpga/basys3` |
+| ⬜ **Silicon (not yet)** | no chip exists; it needs a submission to a Tiny Tapeout shuttle |
 
 ## What it looks like
 
@@ -73,7 +73,10 @@ numbers.
 The same RTL runs on a [Digilent Basys 3](../fpga/basys3/README.md) (Artix-7) with nothing attached.
 The board's USB port is the host link, so `sw/tpctl.py` works unchanged; the buttons are capture
 inputs and the LEDs show the triggers and the event queue. `make sim` in `fpga/basys3` checks the
-whole board design first (7 of 7), and `make bit && make prog` loads it with Vivado.
+whole board design first (7 of 7), and `make bit && make prog` loads it with Vivado. Without Vivado,
+`make bit-open` builds the bitstream with Yosys, nextpnr-xilinx and prjxray; then
+`python3 sw/tpctl.py -p PORT qualify` checks the board and writes `qualify_report.md`
+([how](../fpga/basys3/README.md#qualify-your-board-in-one-command)).
 
 ## Quick start
 
@@ -222,7 +225,7 @@ dependencies beyond `pyserial`, and its protocol encoding is covered by a
 self-test that runs with no hardware at all:
 
 ```bash
-python3 sw/tpctl.py selftest          # 18 checks, no chip needed
+python3 sw/tpctl.py selftest          # 27 checks, no chip needed
 ```
 
 ### Command line
@@ -236,6 +239,10 @@ tpctl.py -p PORT arm 0 0.010          # fire trigger 0 in 10 ms
 tpctl.py -p PORT pulse 0b101          # fire triggers 0 and 2 now
 tpctl.py -p PORT drain                # print queued events
 tpctl.py -p PORT watch                # stream events until Ctrl-C
+tpctl.py -p PORT freq 0               # frequency and duty cycle on CAP0, to the tick
+tpctl.py -p PORT train 0 20 5         # 5 pulses on TRIG0 at 20 Hz, each on an exact tick
+tpctl.py -p PORT qualify              # board check: link, clock, ADJ step, pulse train; writes qualify_report.md
+tpctl.py -p PORT qualify --loopback   # and loop: TRIG0 jumpered to CAP0, the chip times its own pulses
 tpctl.py -p PORT read 2               # raw register read
 tpctl.py -p PORT write 7 0x40         # raw register write
 ```
@@ -252,9 +259,11 @@ Add `--clock 25000000 --baud 57600` if you run the tile at another clock.
 | `configure_capture(enable, falling, both_edges)` | Which pins capture, and on which edge |
 | `status()` | Decoded `Status`: queue depth, overflow, armed mask, live pin levels |
 | `pop()` / `drain()` / `events()` | One event, all queued events, or a stream |
+| `measure_wave(channel, periods)` | Frequency, duty cycle and period spread of a square wave on one pin, from the chip's timestamps: exact to the tick, or `LostEdge` if the serial link cannot keep up (edges about 1 ms apart or more at 115200 baud; `wave_from_events()` does the same for events you already have) |
 | `set_pulse_width(ticks)` | Trigger pulse width |
 | `arm(channel, at)` | Fire a trigger on an exact timebase value |
 | `pulse(mask)` | Fire trigger channels immediately |
+| `pulse_train(channel, period, n, width=None)` | `n` trigger pulses exactly `period` ticks apart, each armed on its timebase tick; refuses (`ValueError`) a period the serial link cannot keep up with, and raises `TiqoraError` rather than fire late. `min_train_period()` gives that limit (about 2.2 ms at 115200 baud: 25 bytes of 10 bits, estimate from the byte count; add `host_latency` for your USB adapter) |
 | `step(delta_ticks)` | Jump the clock. Coarse; use once. |
 | `trim(ppm)` | Slew the clock. Never makes a timestamp go backwards. |
 
@@ -284,8 +293,8 @@ at an internal flip-flop.
 | Check | Result |
 |---|---|
 | `tb_uart.sv`, driving only the serial pins | **30 / 30** |
-| `tb_proto.sv`, framing errors, glitches, all 253 unknown commands, partial frames, unmapped addresses, late bytes | **18 / 18** |
-| `test.py` cocotb, through the Tiny Tapeout pin interface | **5 / 5** |
+| `tb_proto.sv`, framing errors, glitches, all 253 unknown commands, partial frames, unmapped addresses, late bytes, queue loss, reconnection, bursts, late deadlines, reply coherence | **35 / 35** |
+| `test.py` cocotb, through the Tiny Tapeout pin interface, including the host wave meter on a 120,000-clock wave measured exactly, a too-fast wave reported as `LostEdge`, a host pulse train landing every pulse on its exact tick, and the board qualification (`tpctl.py qualify`) passing on the RTL, also with a TRIG0-to-CAP0 jumper (`--loopback`) | **10 / 10** |
 | `tpctl.py selftest`, host protocol with no hardware | **18 / 18** |
 | Verilator `-Wall` | **clean** (two documented waivers) |
 | Yosys elaboration | **passes, no latches** |
@@ -313,8 +322,7 @@ Two limits follow from the design and are now measured rather than assumed:
   commits those bytes as its data. After a host-side timeout, reset the chip, or send the missing
   bytes of a frame you know the state of, before trusting the link again.
 
-What has *not* been done yet: setup timing at the slow corner (it misses by 1.30 ns at 50 MHz),
-and a run on a real Basys 3. The area has been measured against the real
+What has *not* been done yet: a run on a real Basys 3. The area has been measured against the real
 sky130 library; see the Area section.
 
 ---
@@ -324,7 +332,7 @@ sky130 library; see the Area section.
 **Measured**, not estimated. Yosys maps the design onto the real sky130_fd_sc_hd standard cell
 library, minus the cells this design's flow excludes (`src/synth_exclude.cells`: the PDK's
 `no_synth.cells` without its drive-strength-1 entries): 2,529 cells, 458 of them flip-flops,
-**21,322 µm²** (measured, verify-audits 2026-10-26, Yosys 0.33, `make -C test area`).
+**21,322 µm²** (measured, main 168fc84, 2026-10-27, Yosys 0.33, `make -C test area`).
 
 | Tile | At 60% utilisation | At 70% | Verdict |
 |---|---:|---:|---|
@@ -333,7 +341,7 @@ library, minus the cells this design's flow excludes (`src/synth_exclude.cells`:
 | 2x2 | 47% | 40% | plenty of room |
 
 That is 59% of the 1 × 2 die before the flow adds buffers, taps and clock tree; after placement
-the cells fill 80% of the core (local LibreLane 3.0.14 run). With the PDK's default list, which
+the cells fill 82% of the core (GitHub run 40624495043). With the PDK's default list, which
 also bans the drive-strength-1 cells, the same design is 25,033 µm², 69% of the die, and placement
 fails with `DPL-0036`. That is why `src/config.json` points LibreLane at `src/synth_exclude.cells`.
 
@@ -375,7 +383,7 @@ make sim      # the serial host port testbench
 make lint     # Verilator -Wall
 make synth    # Yosys elaboration
 make area LIB=<path>   # real sky130 area: cells, flip-flops, fit per tile size
-make          # the cocotb tests, from the pins only (5 tests)
+make          # the cocotb tests, from the pins only (9 tests)
 make -C ../fpga/basys3 sim   # the whole Basys 3 board design (7 checks)
 ```
 

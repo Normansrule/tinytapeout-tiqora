@@ -1,0 +1,54 @@
+{
+ "title": "Tiqora-Serial verification plan",
+ "intro": "Every feature of the chip, against every way it is checked before and after tape-out. Each name in a cell is a real make target, proof, cocotb test or bring-up step, looked up by `docs/tools/vplan.py --check`; an empty cell is a named gap. Simulation runs on every `make` and `make sim`, formal and equivalence on their own targets, gate level in Tiny Tapeout's gl_test job; FPGA runs on the Basys 3 netlist and, when one is at hand, the board; bring-up steps run on the first chip, which does not exist yet.",
+ "methods": [
+  {"key": "sim", "name": "simulation", "kind": "make", "makefile": "test/Makefile", "within": "sim", "cocotb": "test/test.py", "run": "make -C test sim; make -C test",
+   "how": "a prerequisite of `make sim` (a self-checking testbench or a host-tool test), or a cocotb test that `make` runs on the RTL at the pins, through the real tpctl library."},
+  {"key": "formal", "name": "formal", "kind": "formal", "script": "syn/formal/run.sh", "makefile": "test/Makefile", "run": "make -C test formal equiv",
+   "how": "a module proved by `syn/formal/run.sh` (bounded check from reset, then k-induction with z3, or Yosys's SAT temporal induction, for every reachable state), a hand-optimised block proved equivalent to its plain form by Yosys, or (`py:wave`) the host's wave meter, its real Python run symbolically against a reference with z3 for every timestamp, up to a fixed number of events."},
+  {"key": "gl", "name": "gate level", "kind": "cocotb", "file": "test/test.py", "skip": "skip=GL", "run": "make -C test GATES=yes (Tiny Tapeout gl_test)",
+   "how": "a cocotb test that also runs on the hardened Sky130 netlist in Tiny Tapeout's gl_test job; tests that read internal signals are skipped there and cannot be listed."},
+  {"key": "fpga", "name": "FPGA", "kind": "make", "makefile": "fpga/basys3/Makefile", "run": "make -C fpga/basys3 sim netlist",
+   "how": "the Basys 3 board bench (pins only: USB serial, buttons, LEDs) on the RTL, or on the open-flow netlist the bitstream is placed from."},
+  {"key": "silicon", "name": "bring-up", "kind": "rung", "file": "sw/tpctl.py", "pattern": "QUALIFY_STEPS = \\(([^)]*)\\)", "run": "tpctl.py qualify",
+   "how": "a step of `tpctl.py qualify`, which any computer runs on the first chip over USB serial. Rehearsed against the RTL by the cocotb test test_board_qualify; nothing here is a silicon result."}
+ ],
+ "mutants": [
+  {"file": "test/audit_mutants.py", "pattern": "\"([a-z0-9-]+)\"\\),\\s*$", "method": "sim",
+   "rename": {"qualify": "cocotb:test_board_qualify", "wave": "cocotb:test_wave_meter"}},
+  {"file": "test/audit_mutants.py", "pattern": "^    \\(\"(loop): ", "method": "silicon"},
+  {"file": "test/audit_mutants.py", "pattern": "\"(basys3)\"\\),\\s*$", "method": "fpga", "rename": {"basys3": "sim"}},
+  {"file": "syn/formal/mutants.py", "pattern": "^ \\(\"(?!reset pins:|TWAIT |modes: )[^\"]*\", \"(?:\\.\\./\\w+/)?(\\w+)\\.sv\"", "method": "formal", "exists": "src/*/{}.sv"},
+  {"file": "sw/wave_proof.py", "pattern": "^    \\(\"(wave): ", "method": "formal", "rename": {"wave": "py:wave"}}
+ ],
+ "features": [
+  {"name": "Serial host protocol", "hue": "interface",
+   "what": "Framed commands at the recommended serial pins: every command, every reply byte, bad frames refused, any computer as host.",
+   "cells": {"sim": ["uart", "proto", "fuzz", "tpctl", "cocotb:test_ping", "cocotb:test_bad_command_nak", "cocotb:test_board_qualify"],
+             "formal": ["tp_host_uart", "tp_uart_rx", "tp_uart_tx"],
+             "gl": ["test_ping", "test_bad_command_nak", "test_board_qualify"], "fpga": ["sim", "netlist"], "silicon": ["link"]}},
+  {"name": "Triggers on the exact tick", "hue": "timing",
+   "what": "A deadline drives its pin on the tick it names, as single pulses and as pulse trains, across the wrap.",
+   "cells": {"sim": ["cocotb:test_trigger_lands_on_exact_tick", "cocotb:test_pulse_train"], "formal": ["sync_compare", "equiv:compare", "equiv:unit_select"],
+             "gl": ["test_pulse_train"], "fpga": ["sim", "netlist"], "silicon": ["step", "train"]}},
+  {"name": "Timestamped input capture", "hue": "evidence",
+   "what": "Pin edges are synchronised, filtered, stamped and queued in order, with overflow reported, never lost silently.",
+   "cells": {"sim": ["syncref", "syncdiff", "cocotb:test_capture_over_serial", "cocotb:test_board_qualify_loopback"],
+             "formal": ["sync_capture", "sync_event_fifo"], "gl": ["test_capture_over_serial", "test_board_qualify_loopback"],
+             "fpga": ["sim", "netlist"], "silicon": ["loop"]}},
+  {"name": "Timebase and time steps", "hue": "timing",
+   "what": "A free-running tick counter with atomic time steps that neither skip nor repeat a deadline.",
+   "cells": {"sim": ["cocotb:test_timebase_runs"], "formal": ["sync_timebase", "equiv:timebase"], "gl": ["test_timebase_runs"],
+             "fpga": ["sim", "netlist"], "silicon": ["clock", "step"]}},
+  {"name": "Wave meter", "hue": "control",
+   "what": "Measures a square wave on a capture pin from its edge stamps, and refuses one too fast to measure.",
+   "cells": {"sim": ["cocotb:test_wave_meter", "cocotb:test_wave_meter_too_fast", "cocotb:test_board_qualify_loopback"],
+             "gl": ["test_wave_meter", "test_wave_meter_too_fast", "test_board_qualify_loopback"], "fpga": ["sim", "netlist"],
+             "formal": ["py:wave"], "silicon": ["loop"]}}
+ ],
+ "infrastructure": {
+  "sim": {"tour": "records the explorer's guided tours from the RTL",
+          "shared": "the timing unit is byte-identical in both chips",
+          "docs": "every generated page, picture and datasheet is current and keeps its rules"}
+ }
+}

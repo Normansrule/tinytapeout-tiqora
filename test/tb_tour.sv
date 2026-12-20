@@ -50,10 +50,34 @@ module tb_tour;
                 dut.u_soc.u_host.rx_valid, dut.u_soc.u_host.rx_data, dut.u_soc.u_host.tx_busy,
                 dut.u_soc.u_host.reg_req, dut.u_soc.u_host.reg_addr, dut.u_soc.u_sync.u_fifo.count,
                 dut.u_soc.u_sync.u_cmp.armed, dut.u_soc.u_sync.fifo_ovf, dut.u_soc.u_sync.now,
-                dut.u_soc.u_sync.u_cmp.deadline[0]);
+                (dut.u_soc.u_sync.u_cmp.deadline_m1[0] + 32'd1));
         last = cur;
     end
     always @(posedge clk) if (rst_n) cycle <= cycle + 1;
+
+    // ---------------------------------------------------------------- schematic probe
+    // docs/tools/schematic.py draws deadline channel 0's logic from these
+    // values: every wire it lights is read here, inside sync_compare, on the
+    // same falling edge as the trace above. One line per clock while the
+    // channel is being armed, is armed, or is counting its pulse out, and
+    // for three clocks after, so the drawing can show the pin falling.
+    integer pfd = 0, ptail = 0;
+    reg [8*256:1] probefile;
+    initial if ($value$plusargs("PROBE=%s", probefile)) begin
+        pfd = $fopen(probefile, "w");
+        $fwrite(pfd, "cycle now arm_we arm_sel arm_time arm_m1 dm1 reached fire armed pcnt pw pulse_we trig pin\n");
+    end
+    always @(negedge clk) if (pfd != 0 && rst_n) begin
+        if (dut.u_soc.u_sync.u_cmp.arm_we || dut.u_soc.u_sync.u_cmp.armed[0] ||
+            dut.u_soc.u_sync.u_cmp.pulse_cnt[0] != 0 || dut.u_soc.u_sync.u_cmp.g_cmp[0].fire) ptail = 4;
+        if (ptail > 0) $fwrite(pfd, "%0d %h %h %h %h %h %h %h %h %h %h %h %h %h %h\n", cycle,
+            dut.u_soc.u_sync.now, dut.u_soc.u_sync.u_cmp.arm_we, dut.u_soc.u_sync.u_cmp.arm_sel,
+            dut.u_soc.u_sync.u_cmp.arm_time, dut.u_soc.u_sync.u_cmp.arm_time_m1, dut.u_soc.u_sync.u_cmp.deadline_m1[0],
+            dut.u_soc.u_sync.u_cmp.g_cmp[0].reached, dut.u_soc.u_sync.u_cmp.g_cmp[0].fire,
+            dut.u_soc.u_sync.u_cmp.armed[0], dut.u_soc.u_sync.u_cmp.pulse_cnt[0], dut.u_soc.u_sync.u_cmp.pw,
+            dut.u_soc.u_sync.u_cmp.pulse_we, dut.u_soc.u_sync.u_cmp.trig[0], uo_out[0]);
+        if (ptail > 0) ptail = ptail - 1;
+    end
 
     // ---------------------------------------------------------------- host
     task send_byte(input [7:0] b);
@@ -103,7 +127,7 @@ module tb_tour;
     always @(negedge clk) if (rst_n) begin
         if (uo_out[0] && trig_rise < 0) begin
             trig_rise = cycle;
-            at_rise_now = dut.u_soc.u_sync.now; at_rise_deadline = dut.u_soc.u_sync.u_cmp.deadline[0];
+            at_rise_now = dut.u_soc.u_sync.now; at_rise_deadline = (dut.u_soc.u_sync.u_cmp.deadline_m1[0] + 32'd1);
         end
         if (uo_out[0]) trig_width = trig_width + 1;
         if (uo_out[7]) evtp = evtp + 1;
@@ -144,7 +168,11 @@ module tb_tour;
             "TRIG0 (uo_out[0]) rises on exactly the deadline tick");
         chk(trig_width == 8, "TRIG0 pulse is 8 ticks wide at the pin");
 
-        @(posedge clk); ui_in[0] = 1'b1; edge_cycle = cycle;
+        // 1 ns after the edge, so every simulator samples the pin on the next
+        // one; and a whole-vector write: Verilator 5.020 drops a one-bit write
+        // here and never sends it on to the capture pin (coverage.py found
+        // both). The Icarus trace is byte-identical to the old bench.
+        @(posedge clk); #1 ui_in = ui_in | 8'h01; edge_cycle = cycle;
         repeat (6) @(posedge clk);
         chk(uo_out[3] === 1'b1 && evtp == 1 && uio_out[7:6] == 2'd1 && uio_out[4:2] == 3'd0 && uio_out[5] === 1'b1,
             "edge on CAP0: EVT high, one EVTP pulse, EVQ = 1, EVCH = 0, EVED = 1");

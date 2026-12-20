@@ -27,7 +27,9 @@ module sync_unit
     parameter int PTRW  = 1,       // $clog2(DEPTH)
     parameter int FRACW = 24,      // rate accumulator width
     parameter int FILTW = 0,       // capture glitch filter length
-    parameter int PWW   = 16       // trigger pulse-width counter bits
+    parameter int PWW   = 16,      // trigger pulse-width counter bits
+    parameter int NARM  = NCMP,    // channels that take deadlines (rest: PULSE only)
+    parameter bit LATE  = 1'b1     // build the sticky LATE flag (STAT bit 7)
 ) (
     input  wire  logic            clk,
     input  wire  logic            rst,
@@ -88,6 +90,7 @@ module sync_unit
     logic [31:0]     arm_time, pw_in;
     logic [1:0]      arm_sel;
     logic [NCMP-1:0] pulse_mask, armed;
+    logic            late;
 
     logic [31:0]     status;
     logic            t_pop, t_arm, t_pulse, t_mark, t_ctl, mm_we, mm_re;
@@ -201,7 +204,7 @@ module sync_unit
     // -----------------------------------------------------------------
     // Compare / trigger
     // -----------------------------------------------------------------
-    sync_compare #(.NCMP(NCMP), .PWW(PWW)) u_cmp (
+    sync_compare #(.NCMP(NCMP), .PWW(PWW), .NARM(NARM), .LATE(LATE)) u_cmp (
         .clk       (clk),
         .rst       (rst),
         .now       (now),
@@ -213,7 +216,8 @@ module sync_unit
         .pw_we     (pw_we),
         .pw_in     (pw_in),
         .trig      (trig_pin),
-        .armed     (armed)
+        .armed     (armed),
+        .late      (late)
     );
 
     // -----------------------------------------------------------------
@@ -225,6 +229,7 @@ module sync_unit
         status[4]          = fifo_empty;
         status[5]          = fifo_full;
         status[6]          = fifo_ovf;
+        status[7]          = late;     // sticky: a deadline fired off its tick
         status[8 +: NCMP]  = armed;
         status[12 +: NCMP] = trig_pin;
         status[16 +: NCH]  = cap_level;
@@ -275,28 +280,34 @@ module sync_unit
         endcase
     end
 
-    // Both access paths drive the same strobes.
+    // Both access paths drive the same strobes. Each data input takes the
+    // instruction operand unless the bus is writing and the instruction is
+    // not: the two forms agree whenever the matching write enable is 1, and
+    // the value is unused when it is 0. With the bus port tied off
+    // (SYNC_MMIO = 0, the Tiqora tile) mm_we is constant 0, so the operand
+    // goes straight from the core's mar register into the timebase adder
+    // instead of waiting for the Xpulse decode (proved by make equiv).
     always_comb begin
         fifo_pop   = t_pop   || (mm_re && (reg_addr == tp_pkg::SR_EVENT));
         arm_we     = t_arm   || (mm_we && ((reg_addr == tp_pkg::SR_CMP0) ||
                                            (reg_addr == tp_pkg::SR_CMP1)));
-        arm_time   = t_arm   ? t_rs1 : reg_wdata;
+        arm_time   = (mm_we && !t_arm)   ? reg_wdata : t_rs1;
         arm_sel    = t_arm   ? t_rs2[1:0]
                              : ((reg_addr == tp_pkg::SR_CMP1) ? 2'd1 : 2'd0);
         pulse_we   = t_pulse || (mm_we && (reg_addr == tp_pkg::SR_PULSE));
-        pulse_mask = t_pulse ? t_rs1[NCMP-1:0] : reg_wdata[NCMP-1:0];
+        pulse_mask = (mm_we && !t_pulse) ? reg_wdata[NCMP-1:0] : t_rs1[NCMP-1:0];
         pw_we      = (t_ctl && (t_sub == tp_pkg::TCTL_PW))   ||
                      (mm_we && (reg_addr == tp_pkg::SR_PW));
-        pw_in      = t_ctl   ? t_rs1 : reg_wdata;
+        pw_in      = (mm_we && !t_ctl)   ? reg_wdata : t_rs1;
         cfg_we     = (t_ctl && (t_sub == tp_pkg::TCTL_CFG))  ||
                      (mm_we && (reg_addr == tp_pkg::SR_CFG));
-        cfg_in     = t_ctl   ? t_rs1 : reg_wdata;
+        cfg_in     = (mm_we && !t_ctl)   ? reg_wdata : t_rs1;
         adj_we     = (t_ctl && (t_sub == tp_pkg::TCTL_ADJ))  ||
                      (mm_we && (reg_addr == tp_pkg::SR_ADJ));
-        adj_in     = t_ctl   ? t_rs1 : reg_wdata;
+        adj_in     = (mm_we && !t_ctl)   ? reg_wdata : t_rs1;
         rate_we    = (t_ctl && (t_sub == tp_pkg::TCTL_RATE)) ||
                      (mm_we && (reg_addr == tp_pkg::SR_RATE));
-        rate_in    = t_ctl   ? t_rs1 : reg_wdata;
+        rate_in    = (mm_we && !t_ctl)   ? reg_wdata : t_rs1;
     end
 
     wire _unused = &{1'b0, fifo_full, t_rs2[31:2], cfg_in[31:17], 1'b0};

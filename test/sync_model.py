@@ -11,6 +11,7 @@ that behaviour that any change to the RTL has to agree with clock for clock.
 
     python3 sync_model.py sync_ref_trace.txt   # check one trace
     python3 sync_model.py --suite               # build and check 3 configurations
+    python3 sync_model.py --taps a.txt b.txt    # traces recorded inside a chip (sync_tap.sv)
 
 A trace from tb_sync_ref.sv holds the inputs and outputs of every clock; the
 model replays the inputs and compares every output. It also checks one
@@ -39,8 +40,10 @@ SR_PW, SR_ADJ, SR_RATE, SR_PULSE = 7, 8, 9, 0xA
 
 
 class SyncModel:
-    def __init__(self, nch, ncmp, depth, fracw, filtw, pww):
+    def __init__(self, nch, ncmp, depth, fracw, filtw, pww, narm=None, late=True):
         self.nch, self.ncmp, self.depth = nch, ncmp, depth
+        self.narm = ncmp if narm is None else narm   # channels that take deadlines
+        self.late_built = late                       # LATE flag built in
         self.fracw, self.filtw, self.pww = fracw, filtw, pww
         self.chmask = (1 << nch) - 1
         self.mem = [None] * depth          # queue storage is not reset
@@ -60,6 +63,7 @@ class SyncModel:
         self.pend_mask = self.pend_rise = self.pend_ts = 0
         self.cnt = self.rptr = self.wptr = 0
         self.ovf = False
+        self.late = False                  # sticky: a deadline fired off its tick
         self.armed = [False] * self.ncmp
         self.deadline = [0] * self.ncmp
         self.pcnt = [0] * self.ncmp
@@ -84,6 +88,7 @@ class SyncModel:
         s |= (self.cnt == 0) << 4
         s |= (self.cnt == self.depth) << 5
         s |= self.ovf << 6
+        s |= self.late << 7
         for i in range(self.ncmp):
             s |= self.armed[i] << (8 + i)
             s |= (self.pcnt[i] != 0) << (12 + i)
@@ -175,9 +180,12 @@ class SyncModel:
 
         # deadlines and pulses
         for k in range(self.ncmp):
-            reached = ((self.now + 1 - self.deadline[k]) & M32) < 0x80000000
+            diff = (self.now + 1 - self.deadline[k]) & M32
+            reached = diff < 0x80000000
+            if self.late_built and self.armed[k] and reached and diff:
+                self.late = True
             fire = (self.armed[k] and reached) or (pulse and (pulse_mask >> k) & 1)
-            if arm and arm_sel == k:
+            if arm and arm_sel == k and k < self.narm:
                 self.deadline[k], self.armed[k] = arm_time, True
             elif self.armed[k] and reached:
                 self.armed[k] = False
@@ -240,7 +248,8 @@ def run(path, show=5):
     lines = open(path).read().splitlines()
     hdr = dict(kv.split("=") for kv in lines[0][1:].split())
     m = SyncModel(int(hdr["NCH"]), int(hdr["NCMP"]), int(hdr["DEPTH"]),
-                  int(hdr["FRACW"]), int(hdr["FILTW"]), int(hdr["PWW"]))
+                  int(hdr["FRACW"]), int(hdr["FILTW"]), int(hdr["PWW"]),
+                  int(hdr.get("NARM", hdr["NCMP"])), int(hdr.get("LATE", 1)) != 0)
     bad, lost = 0, [0, 0, 0]
     for n, line in enumerate(lines[1:]):
         if "x" in line.split("|")[0].lower():
@@ -268,7 +277,7 @@ def run(path, show=5):
 # filter, a narrow rate accumulator and pulse counter.
 SUITE = [
     ("Tiqora", {}),
-    ("Tiqora-Serial", {"NCMP": 3}),
+    ("Tiqora-Serial", {"NCMP": 3, "NARM": 2, "LATE": 0}),
     ("stress", {"NCH": 4, "NCMP": 4, "DEPTH": 4, "PTRW": 2, "FRACW": 8, "FILTW": 2, "PWW": 6}),
 ]
 
@@ -302,9 +311,51 @@ def suite(cycles=60000, seed=1):
     return fails
 
 
+def taps(paths):
+    """Check traces that sync_tap.sv recorded inside a whole chip.
+
+    Each must replay with no mismatch, lose no pin event silently, and show
+    the front end really used the unit (instructions or register accesses,
+    trigger edges, queued events), so an idle trace cannot pass."""
+    fails = 0
+    for p in paths:
+        try:
+            hdr, n, bad, lost = run(p)
+        except (OSError, ValueError, IndexError, KeyError) as e:
+            print(f"  FAIL  {p}: unreadable trace ({e})")
+            fails += 1
+            continue
+        uses = edges = pushes = 0
+        prev_trig = prev_ev = None
+        for line in open(p).read().splitlines()[1:]:
+            i, o = parse(line)
+            if i["rst"]:
+                prev_trig = prev_ev = None
+                continue
+            uses += i["t_valid"] or i["reg_req"]
+            if prev_trig is not None and o["trig"] != prev_trig:
+                edges += 1
+            prev_trig = o["trig"]
+            pushes += prev_ev is not None and o["evt_pending"] and not prev_ev
+            prev_ev = o["evt_pending"]
+        busy = uses > 0 and edges > 0 and pushes > 0
+        good = not bad and not lost[2] and busy and n > 0
+        fails += not good
+        print(f"  {'ok  ' if good else 'FAIL'}  {p}: {n} clocks, {bad} mismatches; "
+              f"{uses} instructions or register accesses, {edges} trigger edges, "
+              f"{pushes} times the queue went from empty to pending; "
+              f"{lost[1]} events dropped, {lost[2]} silently"
+              + ("" if busy else " (the front end hardly used the unit)"))
+    print(f"\n{len(paths)} checks, {fails} failures")
+    print("SYNC TAP TRACES PASSED\n" if not fails else "SYNC TAP TRACES FAILED\n")
+    return fails
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["--suite"]:
         sys.exit(1 if suite() else 0)
+    if sys.argv[1:2] == ["--taps"]:
+        sys.exit(1 if taps(sys.argv[2:]) or not sys.argv[2:] else 0)
     hdr, n, bad, lost = run(sys.argv[1])
     print(f"{n} clocks, {bad} output mismatches; {lost[1]} pin events dropped, "
           f"{lost[2]} of them silently; {lost[0]} delayed by a TMARK")

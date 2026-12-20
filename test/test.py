@@ -11,7 +11,11 @@ import os
 
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import RisingEdge, ClockCycles, Timer, First, Edge, ReadOnly
+from cocotb.triggers import RisingEdge, FallingEdge, ClockCycles, Timer, First, ReadOnly
+try:  # cocotb 2.x exposes these only from the private module
+    from cocotb._bridge import bridge, resume
+except ImportError:  # pragma: no cover - older cocotb
+    from cocotb import bridge, resume
 
 CLK_NS = 20                 # 50 MHz
 DIV    = 434                # clocks per serial bit, fixed in the silicon
@@ -164,7 +168,7 @@ async def test_trigger_lands_on_exact_tick(dut):
     # uo_out is static while we wait, so waiting on any change is far
     # cheaper than stepping the clock 400,000 times
     for _ in range(64):
-        await First(Edge(dut.uo_out), Timer(1, "ms"))
+        await First(dut.uo_out.value_change, Timer(1, "ms"))
         await ReadOnly()
         cur = int(dut.uo_out.value) & 1
         if cur and not prev:
@@ -176,3 +180,213 @@ async def test_trigger_lands_on_exact_tick(dut):
     assert fired_at is not None, "trigger never fired"
     assert fired_at == deadline, \
         f"fired at tick {fired_at}, programmed for {deadline}"
+
+
+# --- the host-side wave meter (sw/tpctl.py) on the real RTL ---------------
+import sys as _sys
+_sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "sw"))
+import tpctl  # noqa: E402
+
+REG_CFG_BOTH = 1 << 16
+
+
+async def _square_wave(dut, high, low, state):
+    """Drive CAP0 (ui_in[0]) high `high` clocks, low `low` clocks, until
+    state['run'] goes False. Edges sit 0.5 ns off the integer-ns grid the
+    serial helpers use, so the two never write ui_in in the same step."""
+    await Timer(500, "ps")
+    while state["run"]:
+        dut.ui_in.value = int(dut.ui_in.value) | 1
+        await Timer(high * CLK_NS, "ns")
+        dut.ui_in.value = int(dut.ui_in.value) & ~1
+        await Timer(low * CLK_NS, "ns")
+
+
+class _SimSerial:
+    """tpctl's transport (write(bytes), read(n)) on the bench's serial pins,
+    so the unmodified host library runs against the RTL: tpctl runs in a
+    cocotb.bridge thread and every byte goes through cocotb.resume."""
+
+    def __init__(self, dut):
+        self.dut = dut
+
+    async def _send(self, data):
+        for b in data:
+            await send_byte(self.dut, b)
+
+    async def _recv(self, n):
+        out = bytearray()
+        try:
+            for _ in range(n):
+                out.append(await recv_byte(self.dut))
+        except TimeoutError:
+            pass
+        return bytes(out)
+
+    def write(self, data):
+        resume(self._send)(bytes(data))
+
+    def read(self, n):
+        return resume(self._recv)(n)
+
+
+def _host(dut):
+    return tpctl.Tiqora(transport=_SimSerial(dut))
+
+
+@cocotb.test()
+async def test_board_qualify_loopback(dut):
+    """tpctl's qualify(loop=True), unmodified, with the bench's jumper from
+    TRIG0 (uo_out[0]) to CAP0 (ui_in[0]): `tpctl.py qualify --loopback` on a
+    real board. The chip stamps its own pulses, and the wave meter must read
+    back exactly the period and width the deadlines asked for."""
+    from cocotb.utils import get_sim_time
+    await reset(dut)
+
+    async def jumper():
+        # a wire: TRIG0 changes on a rising edge and reaches CAP0 before the
+        # next one; written half a nanosecond off the serial helpers' grid
+        while True:
+            await FallingEdge(dut.clk)
+            await Timer(500, "ps")
+            v = int(dut.uo_out.value) & 1
+            dut.ui_in.value = (int(dut.ui_in.value) & ~1) | v
+    cocotb.start_soon(jumper())
+
+    async def _wait(s):
+        await Timer(int(s * 1e9), "ns")
+
+    def run():
+        tp = _host(dut)
+        passed, results = tpctl.qualify(tp, seconds=0.002, clock=lambda: get_sim_time("sec"),
+                                        sleep=resume(_wait), host_latency=0.0, loop=True)
+        return passed, results, tp
+    passed, results, tp = await bridge(run)()
+    for name, ok, detail in results:
+        dut._log.info("%s  %s  (%s)", "PASS" if ok else "FAIL", name, detail)
+    assert passed, [r for r in results if not r[1]]
+    assert [r[0].split(":")[0] for r in results] == list(tpctl.QUALIFY_STEPS)
+    # in simulation the jumper is ideal: exact to the tick, no tolerance used
+    period = tpctl.LOOP_WIDTH + 3 * tp.min_train_period(0.0)
+    want = f"{tpctl.LOOP_PERIODS} periods: {period:.1f} ticks each (min {period}, max {period})"
+    assert want in results[-1][2], results[-1][2]
+    assert f"high total {tpctl.LOOP_PERIODS * tpctl.LOOP_WIDTH}" in results[-1][2], results[-1][2]
+
+
+@cocotb.test()
+async def test_wave_meter(dut):
+    """tpctl's Tiqora.measure_wave, unmodified, over the bench's serial line:
+    a 120,000-clock wave, 40,000 high (417 Hz, 33.3% duty at 50 MHz),
+    measured exactly from the chip's timestamps."""
+    await reset(dut)
+    state = {"run": True}
+    cocotb.start_soon(_square_wave(dut, 40_000, 80_000, state))
+    w = await bridge(lambda: _host(dut).measure_wave(0, 3, timeout=3600))()
+    state["run"] = False
+    dut._log.info("wave: %s, %.3f Hz", w, w.frequency())
+    assert w.periods == 3
+    assert w.period_sum == 3 * 120_000, f"period sum {w.period_sum}"
+    assert w.high_sum == 3 * 40_000, f"high sum {w.high_sum}"
+    assert w.period_min == w.period_max == 120_000
+
+
+@cocotb.test()
+async def test_wave_meter_too_fast(dut):
+    """A wave faster than the serial link can drain the two-event queue is
+    reported as lost edges (LostEdge), never as a wrong frequency."""
+    await reset(dut)
+    state = {"run": True}
+    cocotb.start_soon(_square_wave(dut, 5_000, 5_000, state))
+
+    def run():
+        try:
+            _host(dut).measure_wave(0, 3, timeout=3600)
+            return False
+        except tpctl.LostEdge:
+            return True
+    raised = await bridge(run)()
+    state["run"] = False
+    assert raised, "a 10,000-clock wave should overrun the queue"
+
+
+@cocotb.test()
+async def test_pulse_train(dut):
+    """tpctl's Tiqora.pulse_train, unmodified: 4 pulses on TRIG0 at the
+    shortest period this 115,200-baud link allows, every rising edge exactly
+    one period after the last and every pulse the programmed width, seen at
+    the pin; then a too-short period is refused before anything is armed."""
+    await reset(dut)
+    rises, widths = [], []
+
+    async def scope():
+        n = 0
+        prev = 0
+        high = 0
+        while True:
+            await RisingEdge(dut.clk)
+            await ReadOnly()
+            cur = int(dut.uo_out.value) & 1
+            if cur and not prev:
+                rises.append(n)
+                high = 0
+            if cur:
+                high += 1
+            elif prev:
+                widths.append(high)
+            prev = cur
+            n += 1
+    cocotb.start_soon(scope())
+
+    def run():
+        tp = _host(dut)
+        period = tp.min_train_period()
+        tp.pulse_train(0, period, 4, width=150)
+        try:
+            tp.pulse_train(0, period - 1, 2)
+            refused = False
+        except ValueError:
+            refused = True
+        return period, refused
+    period, refused = await bridge(run)()
+    await ClockCycles(dut.clk, 400)
+    dut._log.info("period %d, rises %s, widths %s", period, rises, widths)
+    assert len(rises) == 4, f"{len(rises)} pulses"
+    assert [b - a for a, b in zip(rises, rises[1:])] == [period] * 3
+    assert widths == [150] * 4, f"widths {widths}"
+    assert refused, "a period under min_train_period() must be refused"
+
+
+@cocotb.test()
+async def test_board_qualify(dut):
+    """tpctl's qualify(), unmodified, against the RTL through the pins: the
+    same four steps `tpctl.py qualify` runs on a real board (link, clock,
+    ADJ step, pulse train), with simulation time standing in for the host's
+    clock. Three TRIG0 pulses must appear at the pin."""
+    from cocotb.utils import get_sim_time
+    await reset(dut)
+    rises = []
+
+    async def scope():
+        prev = 0
+        while True:
+            await RisingEdge(dut.clk)
+            await ReadOnly()
+            cur = int(dut.uo_out.value) & 1
+            if cur and not prev:
+                rises.append(1)
+            prev = cur
+    cocotb.start_soon(scope())
+
+    async def _wait(s):
+        await Timer(int(s * 1e9), "ns")
+
+    def run():
+        tp = _host(dut)
+        return tpctl.qualify(tp, seconds=0.002, clock=lambda: get_sim_time("sec"),
+                             sleep=resume(_wait), host_latency=0.0)
+    passed, results = await bridge(run)()
+    for name, ok, detail in results:
+        dut._log.info("%s  %s  (%s)", "PASS" if ok else "FAIL", name, detail)
+    assert passed, [r for r in results if not r[1]]
+    assert len(results) == 4
+    assert len(rises) == 3, f"{len(rises)} TRIG0 pulses"

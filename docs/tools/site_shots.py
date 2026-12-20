@@ -10,6 +10,9 @@ pages in headless Chromium and photographs three parts of them:
     site-deadline.png   the overview's "fire a deadline" lab, light theme
     site-zoom.png       the die zoom on its last view, one flip-flop
     site-tours.png      the tour player and its waveform, dark theme
+    review-*.png        four slides of the design-review deck (review.html): the
+                        tape-out flow, the area drill-down, the bring-up ladder and
+                        the verification plan; and its speaker view (S) on the ladder
 
 The pages are what they show: nothing is staged. Reduced motion is on, so every
 picture is a still frame of the page's own end state, except the opening shot, which
@@ -63,6 +66,35 @@ async def main():
         await shoot("index", "light", "#deadline", "site-deadline.png")
         await shoot("index", "dark", ".zoom-stage", "site-zoom.png", last_view)
         await shoot("tours", "dark", "#player .player", "site-tours.png", upto="#player .wave")
+
+        # the design-review deck: a slide is found by its type, so both chips' decks work
+        for kind, scheme in (("flow", "dark"), ("area", "light"), ("ladder", "dark"), ("matrix", "dark")):
+            ctx = await b.new_context(viewport={"width": 1600, "height": 900}, color_scheme=scheme,
+                                      reduced_motion="reduce", device_scale_factor=1)
+            page = await ctx.new_page()
+            await page.goto((SITE / "review.html").as_uri())
+            n = await page.evaluate(f"[...document.querySelectorAll('.slide')].findIndex(s => s.classList.contains('t-{kind}')) + 1")
+            await page.evaluate(f"location.hash = '#{n}'")
+            await page.add_style_tag(content=".hud, .progress { display: none !important; }")
+            await page.wait_for_timeout(300)
+            name = f"review-{kind}.png"
+            await page.locator(".slide.current").screenshot(path=f"{OUT}/{name}")
+            await ctx.close()
+            print(f"wrote {OUT}/{name} ({os.path.getsize(f'{OUT}/{name}') / 1024:.0f} KB)")
+        # the speaker view (S) on the bring-up ladder, the clock frozen at zero so the picture is repeatable
+        ctx = await b.new_context(viewport={"width": 1600, "height": 900}, color_scheme="dark",
+                                  reduced_motion="reduce", device_scale_factor=1)
+        page = await ctx.new_page()
+        await page.add_init_script("Date.now = () => 0;")
+        await page.goto((SITE / "review.html").as_uri())
+        n = await page.evaluate("[...document.querySelectorAll('.slide')].findIndex(s => s.classList.contains('t-ladder')) + 1")
+        await page.evaluate(f"location.hash = '#{n}'")
+        await page.keyboard.press("s")
+        await page.wait_for_timeout(400)
+        name = "review-speaker.png"
+        await page.screenshot(path=f"{OUT}/{name}")
+        await ctx.close()
+        print(f"wrote {OUT}/{name} ({os.path.getsize(f'{OUT}/{name}') / 1024:.0f} KB)")
         await b.close()
 
 
