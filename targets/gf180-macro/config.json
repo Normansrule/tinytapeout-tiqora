@@ -57,12 +57,12 @@
         "run_mode": "deep"
     },
     "PNR_CORNERS": [
-        "nom_ss_125C_4v50",
+        "max_ss_125C_4v50",
         "nom_tt_025C_5v00"
     ],
     "CTS_MAX_CAP": 0.15,
-    "DESIGN_REPAIR_MAX_WIRE_LENGTH": 300,
-    "GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH": 300,
+    "DESIGN_REPAIR_MAX_WIRE_LENGTH": 200,
+    "GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH": 200,
     "CTS_DISTANCE_BETWEEN_BUFFERS": 60,
     "RUN_POST_GRT_DESIGN_REPAIR": 1,
     "RUN_POST_GRT_RESIZER_TIMING": 1,
