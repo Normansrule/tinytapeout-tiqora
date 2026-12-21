@@ -19,6 +19,11 @@ on:
       - "test/Makefile"
       - ".github/workflows/targets.yaml"
   workflow_dispatch:
+    inputs:
+      targets:
+        description: 'JSON list of targets to harden, e.g. ["openframe-sky130"]'
+        required: false
+        default: '["sky130-macro", "gf180-macro", "ihp-macro", "caravel-sky130", "openframe-sky130"]'
 
 jobs:
   check:
@@ -40,7 +45,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [sky130-macro, gf180-macro, ihp-macro, caravel-sky130, openframe-sky130]
+        # a manual run can pick its targets (inputs.targets); a push hardens all
+        target: ${{ fromJSON(inputs.targets || '["sky130-macro", "gf180-macro", "ihp-macro", "caravel-sky130", "openframe-sky130"]') }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
