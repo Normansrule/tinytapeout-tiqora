@@ -64,6 +64,10 @@ GRT_ADJUSTMENT = 0.15
 CTS_SINK_CLUSTERING_SIZE = 10
 RT_MAX_LAYER = "met4"
 PDN_MULTILAYER = 0
+# Design repair runs again after global routing, as in Tiqora's carriers:
+# with repair after placement only, the routed Caravel core failed max slew
+# on 73 pins at ss (fanout nets, up to 1.27 ns; targets run 50891695031).
+RUN_POST_GRT_DESIGN_REPAIR = 1
 
 [carrier]
 frame = "openframe"
