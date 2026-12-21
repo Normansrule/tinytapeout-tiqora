@@ -642,6 +642,19 @@ def row_obstructions(t: dict) -> list[list[float]]:
     return [[round(v, 3) for v in r] for r in out if r[2] > r[0] and r[3] > r[1]]
 
 
+def soft_obstructions(t: dict) -> list[list[float]]:
+    """PL_SOFT_OBSTRUCTIONS for a core that fills its frame: everything but
+    the logic box. Global placement then puts the logic in the box, where
+    its own paths stay short; without this it spread the cells over the
+    whole die, towards the pins (Serial targets run 50748843812: 11.4 m of
+    wire, 27,650 repair buffers, flop-to-flop setup -37 ns). Repair
+    buffers, tie cells and the clock tree may still use the bands."""
+    w, h = t["floorplan"]["die_um"]
+    bx0, by0, bx1, by1 = t["floorplan"]["logic_box_um"]
+    out = [[0, 0, w, by0], [0, by1, w, h], [0, by0, bx0, by1], [bx1, by0, w, by1]]
+    return [[round(v, 3) for v in r] for r in out if r[2] > r[0] and r[3] > r[1]]
+
+
 def ll_common(world: dict, t: dict, design: str, die: list, files: list[str]) -> dict:
     pdk = world["pdks"][t["pdk"]]
     d = t["design"]
@@ -708,6 +721,10 @@ def gen_configs(world: dict, t: dict) -> dict[str, str]:
         obs = row_obstructions(t)
         if obs:
             core["FP_OBSTRUCTIONS"] = obs
+            core["PL_SOFT_OBSTRUCTIONS"] = soft_obstructions(t)
+            # a buffer that repair puts on a long wire is legalised into a
+            # band, at most half a band pitch away
+            core["PL_MAX_DISPLACEMENT_Y"] = t["floorplan"]["row_bands_um"][0]
         out[f"targets/{t['_stem']}/core.json"] = json.dumps(core, indent=4) + "\n"
         run = "dir::runs/core/final"
         cc = c["core"]
@@ -1921,13 +1938,39 @@ def print_failed_step(run: Path, lines: int = 120):
 
 
 def print_failed_reports(run: Path, metrics: dict, lines: int = 80):
-    """Excerpts of the DRC and LVS reports behind a failing G3 row, for the
+    """Excerpts of the reports behind failing G1, G3 and G4 rows, for the
     same reason as print_failed_step: CI keeps only the log readable."""
     picks = [("magic__drc_error__count", "*-magic-drc/reports/*.rpt",
               re.compile(r"^[^\d\s-]")),   # rule names, not the coordinates
+             ("antenna__violating__nets", "*-openroad-checkantennas*/reports/antenna_summary.rpt", None),
              ("design__lvs_error__count", "*-netgen-lvs/reports/lvs.netgen.rpt",
               re.compile(r"no matching|[Mm]ismatch|disconnected|do not match|failed|^Net: ")),
              ]
+    # G4 and G1: the violators and the worst setup path of the corner with
+    # the most violations (LibreLane STAPostPNR's per-corner reports)
+    def corners(prefix):
+        return {k.split("corner:")[1]: v for k, v in metrics.items()
+                if k.startswith(prefix + "__corner:") and isinstance(v, (int, float))}
+    elec = {}
+    for kind in ("slew", "cap", "fanout"):
+        for cn, v in corners(f"design__max_{kind}_violation__count").items():
+            elec[cn] = elec.get(cn, 0) + v
+    sta = sorted(run.glob("*-openroad-stapostpnr"))
+    if sta and elec and max(elec.values()) > 0:
+        cn = max(elec, key=elec.get)
+        rpt = sta[-1] / cn / "checks.rpt"
+        if rpt.exists():
+            text = rpt.read_text(errors="replace").split("report_check_types", 1)[-1].splitlines()
+            print(f"--- {elec[cn]} slew/cap/fanout violations at {cn}: first {min(lines, len(text))} lines of report_check_types in {rpt.relative_to(ROOT)} ---")
+            print("\n".join(text[:lines]))
+    setup = corners("timing__setup__ws")
+    if sta and setup and min(setup.values()) < 0:
+        cn = min(setup, key=setup.get)
+        rpt = sta[-1] / cn / "max.rpt"
+        if rpt.exists():
+            text = rpt.read_text(errors="replace").splitlines()
+            print(f"--- setup {setup[cn]:+.3f} ns at {cn}: first {min(2 * lines, len(text))} lines of {rpt.relative_to(ROOT)} ---")
+            print("\n".join(text[:2 * lines]))
     for key, pattern, keep in picks:
         if not metrics.get(key):
             continue

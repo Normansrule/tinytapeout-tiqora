@@ -184,6 +184,10 @@ with the whole metrics file and the gate table.
   300 um logic box in the middle (`row_bands_um`, `logic_box_um`,
   `FP_OBSTRUCTIONS`), so the core is not millimetres of fill cells; every
   band runs the full width, so each row crosses the core's power stripes.
+  Global placement may use only the logic box (`PL_SOFT_OBSTRUCTIONS` on
+  the rest): left free, it spread the logic over the whole die towards the
+  pins and the core's own paths failed setup by tens of nanoseconds.
+  Repair buffers, tie cells and the clock tree still go into the bands.
 - **gf180** changes nothing in the RTL: the core has no technology cells.
 - **IHP SG13G2** changes nothing in the RTL either. Its cell rows are
   3.78 um tall against sky130's 2.72, so the same logic is about twice the
