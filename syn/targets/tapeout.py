@@ -644,14 +644,19 @@ def row_obstructions(t: dict) -> list[list[float]]:
 
 def soft_obstructions(t: dict) -> list[list[float]]:
     """PL_SOFT_OBSTRUCTIONS for a core that fills its frame: everything but
-    the logic box. Global placement then puts the logic in the box, where
-    its own paths stay short; without this it spread the cells over the
-    whole die, towards the pins (Serial targets run 50748843812: 11.4 m of
-    wire, 27,650 repair buffers, flop-to-flop setup -37 ns). Repair
-    buffers, tie cells and the clock tree may still use the bands."""
+    the logic box and a ring along the die edge as wide as a row band.
+    Global placement then puts the logic in the box, where its own paths
+    stay short, and a cell that serves one pin only (a tie cell for a
+    constant pad output) next to that pin. Without the box it spread the
+    cells over the whole die (Serial targets run 50748843812: 11.4 m of
+    wire, 27,650 repair buffers, flop-to-flop setup -37 ns); without the
+    ring the tie cells piled up in two die corners, 142 and 80 of 558 in
+    one 200 um tile each (Serial exp-grt run 50793611073). Repair buffers
+    and the clock tree may still use the bands."""
     w, h = t["floorplan"]["die_um"]
+    e = t["floorplan"]["row_bands_um"][1]
     bx0, by0, bx1, by1 = t["floorplan"]["logic_box_um"]
-    out = [[0, 0, w, by0], [0, by1, w, h], [0, by0, bx0, by1], [bx1, by0, w, by1]]
+    out = [[e, e, w - e, by0], [e, by1, w - e, h - e], [e, by0, bx0, by1], [bx1, by0, w - e, by1]]
     return [[round(v, 3) for v in r] for r in out if r[2] > r[0] and r[3] > r[1]]
 
 
@@ -722,6 +727,12 @@ def gen_configs(world: dict, t: dict) -> dict[str, str]:
         if obs:
             core["FP_OBSTRUCTIONS"] = obs
             core["PL_SOFT_OBSTRUCTIONS"] = soft_obstructions(t)
+            # Routability-driven global placement diverged (GPL-0305) on
+            # every Caravel core tried with the logic held in a box
+            # (exp-grt runs 50770386631, 50782972550, 50770524775); without
+            # it, a sparse box routes with 0 overflow (exp-grt run
+            # 50782972550: 0 at 800 um and density 30)
+            core["PL_ROUTABILITY_DRIVEN"] = False
             # a buffer that repair puts on a long wire is legalised into a
             # band, at most half a band pitch away
             core["PL_MAX_DISPLACEMENT_Y"] = t["floorplan"]["row_bands_um"][0]
