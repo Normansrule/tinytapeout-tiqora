@@ -23,8 +23,9 @@ jobs:
         run: |
           python3 exp/variant.py ${{ matrix.target }} ${{ matrix.v }}
           set -o pipefail
-          librelane --docker-no-tty --dockerized --pdk sky130A --run-tag c --overwrite --to OpenROAD.ResizerTimingPostCTS targets/${{ matrix.target }}/core.json 2>&1 | grep -E 'RSZ-00(27|28|34|35|36|38|42)|GPL-0305|CTS-00(1[0-9]|9[0-9])|Inserted|ERROR' | head -60
+          librelane --docker-no-tty --dockerized --pdk sky130A --run-tag c --overwrite --to OpenROAD.ResizerTimingPostCTS targets/${{ matrix.target }}/core.json 2>&1 | grep -E 'RSZ-00(27|28|34|35|36|38|42)|GPL-0305|CTS-00(1[0-9]|9[0-9])|Inserted|ERROR' || true
       - name: Where the cells and long nets are
+        if: always()
         run: |
           d=targets/${{ matrix.target }}/runs/c
           for step in globalplacement repairdesignpostgpl resizertimingpostcts; do
