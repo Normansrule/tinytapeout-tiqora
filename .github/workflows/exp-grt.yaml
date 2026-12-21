@@ -1,0 +1,42 @@
+name: exp-grt
+on:
+  push:
+    branches: [exp-of-grt]
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: caravel-sky130, v: "450 60 1" }
+          - { target: caravel-sky130, v: "600 50 1" }
+          - { target: openframe-sky130, v: "450 60 1" }
+          - { target: openframe-sky130, v: "600 50 1" }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install librelane==3.0.14
+      - name: Core to CTS timing repair
+        run: |
+          python3 exp/variant.py ${{ matrix.target }} ${{ matrix.v }}
+          set -o pipefail
+          librelane --docker-no-tty --dockerized --pdk sky130A --run-tag c --overwrite --to OpenROAD.ResizerTimingPostCTS targets/${{ matrix.target }}/core.json 2>&1 | tail -30
+      - name: Global route with a congestion report
+        run: |
+          d=targets/${{ matrix.target }}/runs/c
+          odb=$(ls -d $d/*-openroad-resizertimingpostcts/*.odb | tail -1)
+          echo "odb: $odb"
+          cat > grt.tcl <<TCL
+          read_db $odb
+          set_routing_layers -signal met1-met4
+          set_global_routing_layer_adjustment * 0.15
+          global_route -congestion_iterations 50 -allow_congestion -congestion_report_file $PWD/congestion.rpt -verbose
+          TCL
+          docker run --rm -v $PWD:$PWD -w $PWD ghcr.io/librelane/librelane:3.0.14 openroad -exit grt.tcl 2>&1 | tail -40
+          python3 exp/cong.py congestion.rpt
