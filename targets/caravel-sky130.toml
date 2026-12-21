@@ -40,8 +40,12 @@ io_delay_pct = 20
 # 50762845085) and in a 450 um box at density 60 (22245, Serial exp-grt run
 # 50770524775); an 800 um box at density 30 (Tiqora Caravel and Openframe)
 # or 35 (Serial Caravel) had 0 (exp-grt runs 50782972550, 50782977241).
+# Detailed routing still met clumps at the box side facing most pins; at
+# density 20 with placement padding the Tiqora Openframe core had 43
+# violations after three iterations, against 585 at density 30 without
+# padding (exp-drt run 50887897092).
 die_um = [2840, 3440]
-density_pct = 35
+density_pct = 20
 max_util_pct = 45
 row_bands_um = [400, 30]
 logic_box_um = [1020, 1320, 1820, 2120]

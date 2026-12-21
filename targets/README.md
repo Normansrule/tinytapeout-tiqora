@@ -191,7 +191,9 @@ with the whole metrics file and the gate table.
   With most of the die blocked, global placement diverged at its default
   step bound and left a fifth of the cells overlapping, which detailed
   routing could not untangle; a smaller bound (`PL_MAX_PHI_COEFFICIENT`
-  1.02) converges.
+  1.02) converges. The cells wired to one side's pins still gather at that
+  side of the box, so the box is filled to 20% only and each cell is
+  padded by two sites on either side in global placement.
 - **gf180** changes nothing in the RTL: the core has no technology cells.
 - **IHP SG13G2** changes nothing in the RTL either. Its cell rows are
   3.78 um tall against sky130's 2.72, so the same logic is about twice the

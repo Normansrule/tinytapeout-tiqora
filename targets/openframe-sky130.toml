@@ -39,8 +39,12 @@ io_delay_pct = 20
 # run 50799296140; 14870 overflow in targets run 50785028252) and 30 (1223)
 # and in a 1000 um box at 30 (616, exp-grt run 50803578741); at 800 um and
 # 25 it routes with 0 overflow and 0.70 m of wire (same run).
+# Detailed routing still met clumps at the box side facing most pins; at
+# density 20 with placement padding the Tiqora Openframe core had 43
+# violations after three iterations, against 585 at density 30 without
+# padding (exp-drt run 50887897092).
 die_um = [2966, 4566]
-density_pct = 25
+density_pct = 20
 max_util_pct = 45
 row_bands_um = [400, 30]
 logic_box_um = [1083, 1883, 1883, 2683]

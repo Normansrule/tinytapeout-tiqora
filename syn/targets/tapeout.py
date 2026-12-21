@@ -736,6 +736,13 @@ def gen_configs(world: dict, t: dict) -> dict[str, str]:
             # At 1.02 both cores converge to overflow 0.10, Caravel with
             # 2.7 times less HPWL (exp-gpl run 50880956383).
             core["PL_MAX_PHI_COEFFICIENT"] = 1.02
+            # The cells that wire to pins on one side gather at that side
+            # of the box, where met1 pin access runs out: 585 violations
+            # after the first three detailed-routing iterations of the
+            # Tiqora Openframe core, 249 with 4 sites of placement padding,
+            # 43 with padding at density 20 (exp-drt run 50887897092)
+            core["GPL_CELL_PADDING"] = 4
+            core["DPL_CELL_PADDING"] = 2
             # a buffer that repair puts on a long wire is legalised into a
             # band, at most half a band pitch away
             core["PL_MAX_DISPLACEMENT_Y"] = t["floorplan"]["row_bands_um"][0]
