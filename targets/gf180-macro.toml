@@ -45,9 +45,10 @@ max_capacitance_pf = 0.15
 "+OpenROAD.ResizerTimingPostGRT" = "OpenROAD.RepairDesignPostGRT"
 
 [librelane]
-# EXPERIMENT sgi: sgf with 200 um wires, repair at max_ss
+# EXPERIMENT sgl: sgi, no delay cells or buf_1 as repair buffers
 PNR_CORNERS = ["max_ss_125C_4v50", "nom_tt_025C_5v00"]
 CTS_MAX_CAP = 0.15
+EXTRA_EXCLUDED_CELLS = ["gf180mcu_fd_sc_mcu7t5v0__dly*", "gf180mcu_fd_sc_mcu7t5v0__buf_1"]
 DESIGN_REPAIR_MAX_WIRE_LENGTH = 200
 GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH = 200
 CTS_DISTANCE_BETWEEN_BUFFERS = 60

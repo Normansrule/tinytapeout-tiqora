@@ -61,6 +61,10 @@
         "nom_tt_025C_5v00"
     ],
     "CTS_MAX_CAP": 0.15,
+    "EXTRA_EXCLUDED_CELLS": [
+        "gf180mcu_fd_sc_mcu7t5v0__dly*",
+        "gf180mcu_fd_sc_mcu7t5v0__buf_1"
+    ],
     "DESIGN_REPAIR_MAX_WIRE_LENGTH": 200,
     "GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH": 200,
     "CTS_DISTANCE_BETWEEN_BUFFERS": 60,
