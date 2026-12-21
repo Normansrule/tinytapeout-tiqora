@@ -1,6 +1,6 @@
 {
-  "verdict": "FAIL: core 51/55 (slow-corner slew; setup +2.94 ns max_ss) — run 44651901727",
-  "measured": "LibreLane 3.0.14 --dockerized, tapeout.py signoff, GitHub targets workflow",
-  "run": "https://github.com/Normansrule/tinytapeout-tiqora/actions/runs/44651901727",
-  "commit": "64b047b"
+  "verdict": "PASS: core 55/55, G7 PASS (setup +4.00 ns max_ss_100C_1v60, hold +0.082 ns min_ff_n40C_1v95, slew/cap/fanout 0 at every corner, util 53.8%) — run 50747154954",
+  "measured": "LibreLane 3.0.14 --dockerized, tapeout.py signoff + G7 (Icarus, PDK cell models), GitHub targets workflow",
+  "run": "https://github.com/Normansrule/tinytapeout-tiqora/actions/runs/50747154954",
+  "commit": "2c09932"
 }

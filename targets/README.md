@@ -47,7 +47,7 @@ syn/targets/                         the shared tool and PDK / frame facts
 
 ```bash
 python3 syn/targets/tapeout.py list          # the targets
-python3 syn/targets/tapeout.py check         # rules T1-T10 below
+python3 syn/targets/tapeout.py check         # rules T1-T11 below
 python3 syn/targets/tapeout.py generate      # after editing a targets/*.toml
 make -C test targets                         # check + lint + lockstep bench + all mutants
 
@@ -99,6 +99,14 @@ python3 syn/targets/tapeout.py glsim sky130-macro --pdk-root ~/pdk --netlist <ne
 - **T10** a target's `substituting_steps` (its own `[substituting_steps]`
   table, or inherited) name steps of LibreLane 3.0.14's Classic flow, so
   the run inserts the step the file means instead of failing to start.
+- **T11** a macro's `[pnr_limits]` (max transition, max capacitance) are
+  only tighter than the PDK's limits, and no SDC file is set by hand. The
+  tool generates `pnr.sdc` (LibreLane's `base.sdc`, then the tighter limits)
+  for place and route and `signoff.sdc` (`base.sdc` alone) for signoff.
+  Signoff has to be pinned: with only `PNR_SDC_FILE` set, LibreLane's signoff
+  STA read the place-and-route SDC as well (measured, run 50752563250: the
+  signoff limit became 2.0 ns), and the gates would count against a limit
+  the target chose rather than the PDK's.
 
 `make -C test targets` also runs `test/tb_targets.sv`: the plain macro, the
 generated Caravel top and the generated Openframe top run in lockstep with
@@ -109,7 +117,7 @@ enable is compared on every clock from reset on. It also checks pad rules:
 input pads never drive, an Openframe pad that drives is in a driving mode.
 
 Each check has mutants (`tapeout.py mutants`, `tapeout.py rtl-mutants`):
-29 broken target descriptions, 490 broken or missing signoff metrics and 8
+32 broken target descriptions, 490 broken or missing signoff metrics and 8
 broken RTL lines or pin maps, each of which must make the check fail.
 
 ## Signoff gates

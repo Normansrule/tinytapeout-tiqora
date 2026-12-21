@@ -11,9 +11,9 @@ they bound what place and route can reach, they do not predict it.
 |---|---|---|---|---|---|---|---|---|
 | `caravel-sky130` | carrier | sky130A | `tiqora_serial_caravel_core` | 25.0 ns | 250 × 250 | 21,960 | +12.64 ns (nom_ss_100C_1v60) | FAIL: core 49/55, wrapper 33/52 (wrapper: 9 antenna nets, capacitance on 48 pad wires, slew; timing, DRC and LVS pass) — run 44651901727 |
 | `gf180-macro` | macro | gf180mcuD | `tiqora_serial_macro` | 45.0 ns | 450 × 450 | 69,704 | +18.75 ns (nom_ss_125C_4v50), measured at 40 ns | FAIL at 45 ns: core 43/55 (slew at ss, 1 capacitance net; setup +2.31 ns max_ss, every corner passes timing; DRC, LVS clean) — run 44651901727 |
-| `ihp-macro` | macro | ihp-sg13g2 | `tiqora_serial_macro` | 20.0 ns | 350 × 350 | 47,124 | — | not run |
+| `ihp-macro` | macro | ihp-sg13g2 | `tiqora_serial_macro` | 20.0 ns | 350 × 350 | 47,124 | — | PASS: core 25/25, G7 PASS (setup +9.76 ns nom_slow_1p08V_125C, hold +0.114 ns nom_fast_1p32V_m40C, util 59.2%) — run 50747154954 |
 | `openframe-sky130` | carrier | sky130A | `tiqora_serial_openframe_core` | 20.0 ns | 270 × 270 | 22,097 | +9.92 ns (nom_ss_100C_1v60) | FAIL: core 46/55 (slew); wrapper stopped in detailed routing, 22 left-edge pad pins without an access point (DRT-1231) — run 44651901727 |
-| `sky130-macro` | macro | sky130A | `tiqora_serial_macro` | 20.0 ns | 250 × 250 | 23,020 | — | FAIL: core 51/55 (slow-corner slew; setup +2.94 ns max_ss) — run 44651901727 |
+| `sky130-macro` | macro | sky130A | `tiqora_serial_macro` | 20.0 ns | 250 × 250 | 23,020 | — | PASS: core 55/55, G7 PASS (setup +4.00 ns max_ss_100C_1v60, hold +0.082 ns min_ff_n40C_1v95, slew/cap/fanout 0 at every corner, util 53.8%) — run 50747154954 |
 | `tt-sky130` | tinytapeout | sky130A | `tt_um_normansrule_tiqora_serial` | 20.0 ns | 1x2 tiles | — | — | Tiny Tapeout gds workflow (.github/workflows/gds.yaml) |
 
 ## Where each number comes from

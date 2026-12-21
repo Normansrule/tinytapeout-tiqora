@@ -49,6 +49,9 @@ The rules `check` enforces (each one has a mutant in `mutants`):
       target (one source per setting)
   T10 a target's substituting_steps (own or inherited) name steps of
       LibreLane's Classic flow, so the run inserts the step it means
+  T11 a macro's [pnr_limits] (a place-and-route SDC, generated) are only
+      tighter than the PDK's limits, and no SDC file is set by hand: the
+      signoff STA always runs on LibreLane's SDC with the PDK limits
 """
 from __future__ import annotations
 
@@ -508,6 +511,13 @@ def ll_common(world: dict, t: dict, design: str, die: list, files: list[str]) ->
     steps = target_steps(world, t)
     if steps:
         cfg["meta"] = {"version": 1, "flow": "Classic", "substituting_steps": steps}
+    if t.get("pnr_limits"):
+        # gen_pnr_sdc. Without SIGNOFF_SDC_FILE LibreLane's signoff STA would
+        # read the place-and-route SDC too (measured: exp-mac-ge, run
+        # 50752563250, signoff limit 2.0 ns), so signoff is pinned to
+        # LibreLane's own base.sdc and the PDK limits.
+        cfg["PNR_SDC_FILE"] = "dir::pnr.sdc"
+        cfg["SIGNOFF_SDC_FILE"] = "dir::signoff.sdc"
     cfg.update(pdk.get("librelane", {}))   # PDK settings LibreLane lacks
     cfg.update(inherited_tt(world, t))
     cfg.update(t.get("librelane", {}))
@@ -521,6 +531,28 @@ def target_steps(world: dict, t: dict) -> dict:
     if TT_STEPS_KEY in t.get("inherit_tt", []):
         return dict(world["tt_config"].get("meta", {}).get("substituting_steps", {}))
     return dict(t.get("substituting_steps", {}))
+
+
+PNR_LIMIT_KEYS = {"max_transition_ns": ("max_transition_ns", "set_max_transition"),
+                  "max_capacitance_pf": ("max_capacitance_pf", "set_max_capacitance")}
+
+
+def gen_pnr_sdc(world: dict, t: dict) -> str:
+    """A place-and-route SDC: LibreLane's own base.sdc, then the target's
+    [pnr_limits], which may only be tighter than the PDK's limits (rule T11).
+    The resizer repairs against estimated wire loads; the signoff STA,
+    which runs on extracted ones with LibreLane's SDC and the PDK limits,
+    is unchanged."""
+    lim = t["pnr_limits"]
+    pdk_lim = world["pdks"][t["pdk"]]["limits"]
+    L = [f"# {GENERATED.format(src=t['_file'])}",
+         "# Place and route only. Signoff STA uses LibreLane's base.sdc with the",
+         "# PDK limits (" + ", ".join(f"{k} {pdk_lim[v[0]]:g}" for k, v in PNR_LIMIT_KEYS.items()) + ").",
+         "source $::env(SCRIPTS_DIR)/base.sdc"]
+    for k, (_, cmd) in PNR_LIMIT_KEYS.items():
+        if k in lim:
+            L.append(f"{cmd} {lim[k]:g} [current_design]")
+    return "\n".join(L) + "\n"
 
 
 def inherited_tt(world: dict, t: dict) -> dict:
@@ -547,6 +579,12 @@ def gen_configs(world: dict, t: dict) -> dict[str, str]:
         cfg = ll_common(world, t, t["design"]["top"], t["floorplan"]["die_um"],
                         target_sources(world, t))
         out[f"targets/{t['_stem']}/config.json"] = json.dumps(cfg, indent=4) + "\n"
+        if t.get("pnr_limits"):
+            out[f"targets/{t['_stem']}/pnr.sdc"] = gen_pnr_sdc(world, t)
+            out[f"targets/{t['_stem']}/signoff.sdc"] = (
+                f"# {GENERATED.format(src=t['_file'])}\n"
+                "# Signoff: LibreLane's base.sdc as it is, with the PDK limits.\n"
+                "source $::env(SCRIPTS_DIR)/base.sdc\n")
     elif k == "carrier":
         c = t["carrier"]
         fr = world["frames"][c["frame"]]
@@ -851,6 +889,8 @@ def check(world: dict, verbose=False) -> list[str]:
         if t["kind"] == "tinytapeout":
             continue
         for rel, text in gen_configs(world, t).items():
+            if not rel.endswith(".json"):
+                continue
             for key in json.loads(text):
                 if key in ("//", "meta"):
                     continue
@@ -918,6 +958,25 @@ def check(world: dict, verbose=False) -> list[str]:
                 e("T10", f"{name}: substituting_steps names {base!r}, not a step of LibreLane {LIBRELANE_VERSION}'s Classic flow")
             if not isinstance(v, str) or v not in CLASSIC_STEPS:
                 e("T10", f"{name}: substituting_steps[{k!r}] = {v!r} is not a step of the Classic flow")
+
+    # T11
+    for name, t in world["targets"].items():
+        lim = t.get("pnr_limits")
+        sdc_by_hand = [k for k in ("PNR_SDC_FILE", "SIGNOFF_SDC_FILE") if k in t.get("librelane", {})]
+        if sdc_by_hand:
+            e("T11", f"{name}: {', '.join(sdc_by_hand)} set by hand; use [pnr_limits] (signoff keeps LibreLane's SDC)")
+        if not lim:
+            continue
+        if t["kind"] != "macro":
+            e("T11", f"{name}: [pnr_limits] is supported for macros only")
+        pdk_lim = world["pdks"].get(t["pdk"], {}).get("limits", {})
+        for k, v in lim.items():
+            if k not in PNR_LIMIT_KEYS:
+                e("T11", f"{name}: pnr_limits.{k} is not one of {', '.join(PNR_LIMIT_KEYS)}")
+                continue
+            cap = pdk_lim.get(PNR_LIMIT_KEYS[k][0])
+            if not isinstance(v, (int, float)) or v <= 0 or cap is None or v > cap:
+                e("T11", f"{name}: pnr_limits.{k} = {v!r} must be > 0 and at most the PDK's {cap!r} (tighter only)")
     return errs
 
 
@@ -1090,6 +1149,13 @@ def mutants(world: dict) -> int:
                                                                       t.__setitem__("substituting_steps", {"+OpenROAD.ResizerTimingPostGRT": "OpenROAD.RepairDesignPostGRTX"}))))
     mut("T10 a step relative to an unknown step", "T10", edit_target(m0, lambda t: (t.get("inherit_tt", []).remove(TT_STEPS_KEY) if TT_STEPS_KEY in t.get("inherit_tt", []) else None,
                                                                                 t.__setitem__("substituting_steps", {"+OpenROAD.ResizerTimingPostGRTX": "OpenROAD.RepairDesignPostGRT"}))))
+    lim = [t for t in macros if t.get("pnr_limits")]
+    if lim:
+        l0 = lim[0]["_stem"]
+        mut("T11 a place-and-route limit looser than the PDK's", "T11", edit_target(l0, lambda t: t["pnr_limits"].__setitem__(
+            "max_transition_ns", 10.0 * float(world["pdks"][t["pdk"]]["limits"]["max_transition_ns"]))))
+        mut("T11 an unknown place-and-route limit", "T11", edit_target(l0, lambda t: t["pnr_limits"].__setitem__("max_fanout", 4)))
+    mut("T11 a hand-set signoff SDC", "T11", edit_target(m0, lambda t: t.setdefault("librelane", {}).__setitem__("SIGNOFF_SDC_FILE", "dir::my.sdc")))
     stp = [t for t in macros + carriers if TT_STEPS_KEY in t.get("inherit_tt", [])]
     if stp:
         mut("T9 inherited flow steps also set locally", "T9", edit_target(stp[0]["_stem"], lambda t: t.__setitem__("substituting_steps", {"+OpenROAD.CTS": "OpenROAD.RepairDesignPostGRT"})))
@@ -1987,6 +2053,23 @@ def print_failed_reports(run: Path, metrics: dict, lines: int = 80):
                 text = [ln for ln in text if keep.search(ln)]
             print(f"--- {key} = {metrics[key]}: first {min(lines, len(text))} lines of {rpt.relative_to(ROOT)} ---")
             print("\n".join(text[:lines]))
+    # G4: how the slew counts developed, step by step: the mid-flow STA runs
+    # on estimated wires, the signoff one on extracted wires. A count that is
+    # 0 before routing and large at signoff means the estimate was too low.
+    if any(v for k, v in metrics.items() if k.startswith("design__max_slew_violation__count__corner:")):
+        for sd in sorted(run.glob("*-openroad-sta*"), key=lambda p: int(p.name.split("-")[0]) if p.name.split("-")[0].isdigit() else 0):
+            so = sd / "state_out.json"
+            if not so.exists():
+                continue
+            try:
+                m = json.loads(so.read_text()).get("metrics", {})
+            except ValueError:
+                continue
+            row = {k.split("corner:", 1)[1]: v for k, v in m.items()
+                   if k.startswith("design__max_slew_violation__count__corner:")}
+            if row:
+                print(f"--- max slew violations after {sd.name}: " +
+                      ", ".join(f"{c} {row[c]}" for c in sorted(row)))
     # G4: the violators behind a failing slew / capacitance / fanout row, from
     # the signoff STA's checks.rpt at the corner with the most of them
     for kind in ("slew", "cap", "fanout"):
@@ -2122,7 +2205,7 @@ def main(argv=None) -> int:
         for x in errs:
             print("FAIL  " + x)
         n = len(world["targets"])
-        print(f"tapeout check: {n} targets, rules T1-T10, {len(errs)} problems")
+        print(f"tapeout check: {n} targets, rules T1-T11, {len(errs)} problems")
         return 1 if errs else 0
     if a.cmd in ("generate", "report"):
         for rel, text in generated_files(world).items():
