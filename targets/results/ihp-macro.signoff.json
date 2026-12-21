@@ -1,6 +1,6 @@
 {
-  "verdict": "PASS: core 25/25, G7 PASS (setup +9.76 ns nom_slow_1p08V_125C, hold +0.114 ns nom_fast_1p32V_m40C, util 59.2%) — run 50747154954",
+  "verdict": "PASS: core 25/25, G7 PASS (setup +9.76 ns nom_slow_1p08V_125C, hold +0.114 ns nom_fast_1p32V_m40C, slew/cap/fanout 0 at every corner, util 59.2%) — run 50766260483",
   "measured": "LibreLane 3.0.14 --dockerized, tapeout.py signoff + G7 (Icarus, PDK cell models), GitHub targets workflow",
-  "run": "https://github.com/Normansrule/tinytapeout-tiqora/actions/runs/50747154954",
-  "commit": "2c09932"
+  "run": "https://github.com/Normansrule/tinytapeout-tiqora/actions/runs/50766260483",
+  "commit": "3853872"
 }
