@@ -29,9 +29,18 @@ clock_period_ns = 25.0
 io_delay_pct = 20
 
 [floorplan]
-die_um = [250, 250]
+# The core fills the user area (2920 x 3520) but for a 40 um margin, with
+# each pin opposite the frame pin it is wired to, so the wrapper's wires
+# are each about 40 um and the long pad wires, with their repeaters, are
+# inside the core where design repair can buffer them. Standard-cell rows
+# only in 30 um bands every 400 um and in the 300 um logic box in the
+# middle (tapeout.py row_obstructions), so the core is not a sea of fill.
+die_um = [2840, 3440]
 density_pct = 60
 max_util_pct = 45
+row_bands_um = [400, 30]
+logic_box_um = [1270, 1570, 1570, 1870]
+pin_pitch_um = 2.7
 
 [signoff]
 setup_min_ns = 0.0
@@ -48,7 +57,7 @@ frame = "caravel"
 macro = "tiqora_serial_macro"
 core = "tiqora_serial_caravel_core"
 instance = "mprj"
-location_um = [60, 15]          # caravel_user_project macro.cfg places mprj here
+location_um = [40, 40]          # 40 um from each edge of the user area
 clock = "wb_clk_i"
 reset_n = ["!wb_rst_i"]
 pins = [
@@ -78,15 +87,11 @@ pins = [
   { pad = 31, out = "ev_count[1]" },
 ]
 
-# The core sits in one corner of the user area and drives pads up to a few
-# millimetres away. With no cells in the wrapper (the frame's default, as
-# upstream), those wires fail max slew, max capacitance and antenna gates
-# (targets runs 44640065735 / 44640071986). Repeaters in the wrapper were
-# tried and are off again: with standard-cell rails, tap cells and
-# placement-time repair (runs 44647052370, 44649518757, Serial) antenna and
-# fanout went to 0 and max capacitance to 1-2 nets, but Magic DRC reported
-# 8789 errors (nwell.1, nwell.4, LU.3, nwell.2a: taps not metal-connected)
-# and LVS 2944, while OpenROAD's power check found every shape connected.
-# That disagreement is not yet understood, and a layout that fails DRC and
-# LVS is worse than one that fails electrical gates, so the wrapper keeps
-# the frame default until it is.
+# The wrapper stays wiring only, as upstream: the core now fills the user
+# area with its pins facing the frame pins ([floorplan]), so each wrapper
+# wire is about the 40 um margin. With a 250 um core in one corner every
+# pad wire failed max slew and capacitance in the wrapper (v29 runs
+# 50621319678 and 50651592967). Repeaters in the wrapper were tried before
+# (runs 44647052370, 44649518757, Serial): Magic DRC reported 8789 errors
+# and LVS 2944 on the wrapper's rows, so the long wires are in the core
+# instead, where design repair buffers them.

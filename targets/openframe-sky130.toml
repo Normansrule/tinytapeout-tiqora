@@ -24,9 +24,18 @@ clock_period_ns = 20.0
 io_delay_pct = 20
 
 [floorplan]
-die_um = [270, 270]
+# The core fills the frame inside its power ring (die 3166.63 x 4766.63,
+# ring 36-78 um from each edge): 100 um margin, each pin opposite the frame
+# pin it is wired to, so the wrapper's wires are each about 100 um and the
+# long pad wires, with their repeaters, are inside the core. Standard-cell
+# rows only in 30 um bands every 400 um and in the 300 um logic box in the
+# middle (tapeout.py row_obstructions).
+die_um = [2966, 4566]
 density_pct = 60
 max_util_pct = 45
+row_bands_um = [400, 30]
+logic_box_um = [1333, 2133, 1633, 2433]
+pin_pitch_um = 2.7
 
 [signoff]
 setup_min_ns = 0.0
@@ -43,7 +52,7 @@ frame = "openframe"
 macro = "tiqora_serial_macro"
 core = "tiqora_serial_openframe_core"
 instance = "tiqora"
-location_um = [550, 1990]       # where the openframe example places its SoC (macro.cfg)
+location_um = [100, 100]        # 100 um from each die edge, inside the power ring
 clock = "pad 38"
 reset_n = ["resetb_l", "porb_l"]
 pins = [

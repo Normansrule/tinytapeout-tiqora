@@ -45,6 +45,10 @@ The rules `check` enforces (each one has a mutant in `mutants`):
       when a synthesis result exists
   T9  a target's inherit_tt keys exist in src/config.json, are LibreLane
       names, and are not also set by the target (one source per setting)
+  T10 a carrier core's floorplan: the core lies inside the frame die, its
+      row bands and logic box inside the core, its pin order names exactly
+      the core's signal pins, and each pin sits opposite its frame pin, no
+      further along the edge than the gap between core and die edge
 """
 from __future__ import annotations
 
@@ -456,6 +460,188 @@ def gen_user_defines(world: dict, t: dict) -> str:
     return "\n".join(L) + "\n"
 
 
+def core_pin_names(world: dict, t: dict) -> list[str]:
+    """Every signal pin of a carrier core, bit by bit, under the frame's own
+    pin names: the wrapper joins each one to the frame pin of that name."""
+    c = t["carrier"]
+    fr = world["frames"][c["frame"]]
+    n = pad_count(world, c["frame"])
+    buses = [fr["pad_in"], fr["pad_out"], fr["pad_oeb"]]
+    if "pad_dm" in fr:
+        buses += ["gpio_inp_dis", "gpio_dm2", "gpio_dm1", "gpio_dm0"] + fr.get("core_zero", [])
+    return list(fr["core_inputs"]) + [f"{b}[{i}]" for b in buses for i in range(n)]
+
+
+def io_slots(pdk: dict, side: str, length_um: float, trim: bool = True) -> tuple[float, float, int]:
+    """(first, pitch, count) of the pin slots LibreLane's custom IO placer
+    (scripts/odbpy/io_place.py) offers on one side of a die, in um from the
+    side's low end: every k-th routing track of the side's pin layer,
+    k = ceil(minimum pin distance / track pitch), the minimum being pin width
+    (thickness multiple x layer width) plus layer spacing. The tracks are
+    OpenROAD's make_tracks (ifp InitFloorplan::makeTracks): offset, then
+    every pitch, dropping a first or last track whose wire would leave the
+    die (trim=False: without that, as older OpenROAD did). Integer
+    nanometres throughout, as in the database."""
+    io = pdk["io_pins"]
+    lay = io["h" if side in "WE" else "v"]
+    off, pitch = (round(v * 1000) for v in lay["track"])
+    half = round(lay["width"] * 1000) // 2
+    length = round(length_um * 1000)
+    count = (length - off) // pitch + 1
+    origin = off
+    if trim and origin - half < 0:
+        origin += pitch
+        count -= 1
+    if trim and origin + (count - 1) * pitch + half > length:
+        count -= 1
+    min_d = round(io["thickness_mult"] * lay["width"] * 1000) + round(lay["spacing"] * 1000)
+    k = -(-min_d // pitch)
+    return origin / 1000, pitch * k / 1000, -(-count // k)
+
+
+def core_pin_plan(world: dict, t: dict) -> dict:
+    """Where each carrier-core pin goes: {side: geometry + [(pin, slot)]},
+    so that every core pin sits opposite the frame pin it is wired to. The
+    wrapper is wiring only, so the wire between the two is all the frame
+    level adds to a pad net; with the core filling the frame that wire is
+    the gap between macro edge and die edge.
+
+    LibreLane places the entries of a side, in the order given, at equally
+    spaced slots; an entry `$N` reserves N places. With E entries on S
+    slots the step is S // E slots and entry j lands at slot
+    (S - step * (E - 1) - 1) // 2 + j * step (io_place.py,
+    equally_spaced_sequence). E is chosen so that the step is the
+    target's pin_pitch_um."""
+    c = t["carrier"]
+    pdk = world["pdks"][t["pdk"]]
+    fpins = world["frame_ports"][c["frame"]]["pins"]
+    w, h = t["floorplan"]["die_um"]
+    lx, ly = c["location_um"]
+    plan = {}
+    by_side = {}
+    for name in core_pin_names(world, t):
+        side, pos = fpins[name]
+        by_side.setdefault(side, []).append((pos - (ly if side in "WE" else lx), name))
+    for side in "WENS":
+        length = h if side in "WE" else w
+        first, slot, count = io_slots(pdk, side, length)
+        want = max(1, round(t["floorplan"]["pin_pitch_um"] / slot))
+        n_ent = count // want - 2
+        step = count // n_ent
+        start = (count - (step * (n_ent - 1) + 1)) // 2
+        f2, _, c2 = io_slots(pdk, side, length, trim=False)
+        if (f2, c2 // n_ent, (c2 - (c2 // n_ent * (n_ent - 1) + 1)) // 2) != (first, step, start):
+            raise SystemExit(f"{t['name']}: die side {side} of {length} um puts the core pins "
+                             "where they depend on OpenROAD's track trimming; change the die size")
+        rows, last = [], -1
+        for pos, name in sorted(by_side.get(side, [])):
+            j = round((pos - first - start * slot) / (step * slot))
+            j = min(max(j, last + 1, 0), n_ent - 1)
+            if j <= last:
+                raise SystemExit(f"{t['name']}: no free pin slot on side {side} for {name}")
+            rows.append((name, j))
+            last = j
+        plan[side] = {"pins": rows, "entries": n_ent, "first": first, "slot": slot,
+                      "step": step, "start": start}
+    return plan
+
+
+def core_pin_positions(plan: dict, lx: float, ly: float) -> dict:
+    """{pin: (side, position along the frame edge, um)} as planned."""
+    out = {}
+    for side, p in plan.items():
+        off = ly if side in "WE" else lx
+        for name, j in p["pins"]:
+            out[name] = (side, round(off + p["first"] + (p["start"] + j * p["step"]) * p["slot"], 3))
+    return out
+
+
+def gen_pin_order(world: dict, t: dict) -> str:
+    """The IO_PIN_ORDER_CFG text. LibreLane's parser (ioplace_parser) has
+    no comment syntax, so the file holds sides, regexes and $N only."""
+    plan = core_pin_plan(world, t)
+    L = []
+    for side in "WENS":
+        p = plan[side]
+        L.append(f"#{side}")
+        last = -1
+        for name, j in p["pins"]:
+            if j - last > 1:
+                L.append(f"${j - last - 1}")
+            L.append(re.escape(name))
+            last = j
+        if p["entries"] - 1 - last > 0:
+            L.append(f"${p['entries'] - 1 - last}")
+    return "\n".join(L) + "\n"
+
+
+def parse_pin_order(text: str) -> dict:
+    """{side: [(pin, entry index)]} and {side: entry count} back from a pin
+    order file, read the way ioplace_parser reads it."""
+    out, n, side = {}, {}, None
+    for tok in text.split():
+        if re.fullmatch(r"#[NEWS]", tok):
+            side = tok[1]
+            out[side], n[side] = [], 0
+        elif re.fullmatch(r"\$\d+", tok):
+            n[side] += int(tok[1:])
+        else:
+            out[side].append((re.sub(r"\\(.)", r"\1", tok), n[side]))
+            n[side] += 1
+    return out, n
+
+
+def pin_order_positions(world: dict, t: dict, text: str) -> dict:
+    """{pin: (side, position along the frame edge, um)} where LibreLane
+    puts the pins of a pin order file on the core (io_place.py), read from
+    the file itself rather than from the plan that wrote it."""
+    pdk = world["pdks"][t["pdk"]]
+    w, h = t["floorplan"]["die_um"]
+    lx, ly = t["carrier"]["location_um"]
+    pins, n = parse_pin_order(text)
+    out = {}
+    for side, rows in pins.items():
+        first, slot, count = io_slots(pdk, side, h if side in "WE" else w)
+        step = count // n[side]
+        start = (count - (step * (n[side] - 1) + 1)) // 2
+        off = ly if side in "WE" else lx
+        for name, j in rows:
+            out[name] = (side, round(off + first + (start + j * step) * slot, 3))
+    return out
+
+
+def row_obstructions(t: dict) -> list[list[float]]:
+    """FP_OBSTRUCTIONS for a core that fills its frame: standard-cell rows
+    only in full-width horizontal bands ([floorplan] row_bands_um = [pitch,
+    height], one band at the bottom of each pitch and one along the top
+    edge) and in the logic box ([floorplan] logic_box_um, x0 y0 x1 y1).
+    The die then needs fill and tap cells on a fraction of its area, no
+    point is more than half a pitch from a row, and every row crosses the
+    core's vertical power stripes, so no row is left unpowered. Each gap
+    between bands is one obstruction, cut around the logic box."""
+    fp = t["floorplan"]
+    if "row_bands_um" not in fp:
+        return []
+    pitch, band = fp["row_bands_um"]
+    w, h = fp["die_um"]
+    bx0, by0, bx1, by1 = fp["logic_box_um"]
+    gaps, y = [], 0.0
+    while y + band < h - band:
+        gaps.append((y + band, min(y + pitch, h - band)))
+        y += pitch
+    out = []
+    for y0, y1 in gaps:
+        if y1 <= by0 or by1 <= y0:
+            out.append([0, y0, w, y1])
+            continue
+        out += [[0, y0, bx0, y1], [bx1, y0, w, y1]]
+        if by0 > y0:
+            out.append([bx0, y0, bx1, by0])
+        if by1 < y1:
+            out.append([bx0, by1, bx1, y1])
+    return [[round(v, 3) for v in r] for r in out if r[2] > r[0] and r[3] > r[1]]
+
+
 def ll_common(world: dict, t: dict, design: str, die: list, files: list[str]) -> dict:
     pdk = world["pdks"][t["pdk"]]
     d = t["design"]
@@ -515,6 +701,13 @@ def gen_configs(world: dict, t: dict) -> dict[str, str]:
             core["CLOCK_PORT"] = f"{fr['pad_in']}[{clock_pad(t)}]"
         else:
             core["CLOCK_PORT"] = c["clock"]
+        if "pins" in world["frame_ports"].get(c["frame"], {}):
+            core["IO_PIN_ORDER_CFG"] = "dir::pin_order.cfg"
+            core["ERRORS_ON_UNMATCHED_IO"] = "both"
+            out[f"targets/{t['_stem']}/pin_order.cfg"] = gen_pin_order(world, t)
+        obs = row_obstructions(t)
+        if obs:
+            core["FP_OBSTRUCTIONS"] = obs
         out[f"targets/{t['_stem']}/core.json"] = json.dumps(core, indent=4) + "\n"
         run = "dir::runs/core/final"
         cc = c["core"]
@@ -795,7 +988,7 @@ def check(world: dict, verbose=False) -> list[str]:
     if not errs:
         try:
             gen = generated_files(world)
-        except Exception as ex:  # a broken target can break generation
+        except (Exception, SystemExit) as ex:  # a broken target can break generation
             e("T5", f"generation failed: {ex}")
             gen = {}
         for rel, text in gen.items():
@@ -807,7 +1000,13 @@ def check(world: dict, verbose=False) -> list[str]:
     for name, t in world["targets"].items():
         if t["kind"] == "tinytapeout":
             continue
-        for rel, text in gen_configs(world, t).items():
+        try:
+            cfgs = gen_configs(world, t)
+        except SystemExit:
+            continue                  # T5 and T10 report why
+        for rel, text in cfgs.items():
+            if not rel.endswith(".json"):
+                continue
             for key in json.loads(text):
                 if key == "//":
                     continue
@@ -858,6 +1057,46 @@ def check(world: dict, verbose=False) -> list[str]:
                 e("T9", f"{name}: inherit_tt {k} is not a LibreLane {LIBRELANE_VERSION} variable")
             if k in t.get("librelane", {}):
                 e("T9", f"{name}: {k} is both inherited and set in [librelane]")
+
+    # T10
+    for name, t in world["targets"].items():
+        if t["kind"] != "carrier" or "pins" not in world["frame_ports"].get(t["carrier"]["frame"], {}):
+            continue
+        c = t["carrier"]
+        fw, fh = frames[c["frame"]]["die_um"]
+        w, h = t["floorplan"]["die_um"]
+        lx, ly = c["location_um"]
+        gap = {"W": lx, "S": ly, "E": fw - lx - w, "N": fh - ly - h}
+        if min(gap.values()) < 0:
+            e("T10", f"{name}: core {w:g} x {h:g} at ({lx:g}, {ly:g}) leaves the {fw:g} x {fh:g} frame die")
+            continue
+        boxes = row_obstructions(t) + ([t["floorplan"]["logic_box_um"]] if "logic_box_um" in t["floorplan"] else [])
+        for r in boxes:
+            if not (0 <= r[0] < r[2] <= w and 0 <= r[1] < r[3] <= h):
+                e("T10", f"{name}: row obstruction or logic box {r} is not inside the {w:g} x {h:g} core")
+        try:
+            core_pin_plan(world, t)
+        except SystemExit as ex:
+            e("T10", f"{name}: {ex}")
+            continue
+        text = read_file(world, f"targets/{t['_stem']}/pin_order.cfg")
+        if text is None:
+            e("T10", f"{name}: targets/{t['_stem']}/pin_order.cfg is missing")
+            continue
+        placed = pin_order_positions(world, t, text)
+        ports = module_ports(world, [core_rtl_path(t)], c["core"])
+        bits = {f"{p}[{i}]" if wd > 1 else p for p, (d, wd) in ports.items() for i in range(wd)}
+        planned = set(placed)
+        if planned != bits:
+            e("T10", f"{name}: pin order and {c['core']} ports differ: "
+                     f"not placed {sorted(bits - planned)[:4]}, not a port {sorted(planned - bits)[:4]}")
+        fpins = world["frame_ports"][c["frame"]]["pins"]
+        for pin, (side, pos) in placed.items():
+            lo, hi = (ly, ly + h) if side in "WE" else (lx, lx + w)
+            want = min(max(fpins[pin][1], lo), hi)
+            if fpins[pin][0] != side or abs(pos - want) > gap[side]:
+                e("T10", f"{name}: core pin {pin} at {side} {pos:.2f} is not opposite frame pin "
+                         f"{fpins[pin][0]} {fpins[pin][1]:.2f} (gap {gap[side]:g} um)")
     return errs
 
 
@@ -1026,6 +1265,31 @@ def mutants(world: dict) -> int:
         mut("T9 inherited key missing from src/config.json", "T9", lambda w: w["tt_config"].pop(k0))
         mut("T9 inherited key also set locally", "T9", edit_target(i0, lambda t: t.setdefault("librelane", {}).__setitem__(k0, 1)))
         mut("T9 inherited key not a LibreLane name", "T9", edit_target(i0, lambda t: t["inherit_tt"].append("TP_NOT_A_VARIABLE")))
+    pc = [t for t in carriers if "pins" in world["frame_ports"].get(t["carrier"]["frame"], {})]
+    if pc:
+        p0 = pc[0]["_stem"]
+        mut("T10 core leaves the frame die", "T10", edit_target(p0, lambda t: t["carrier"].__setitem__("location_um", [t["carrier"]["location_um"][0] + 100, t["carrier"]["location_um"][1]])))
+        mut("T10 logic box outside the core", "T10", edit_target(p0, lambda t: t["floorplan"].__setitem__("logic_box_um", [-10, 0, 100, 100])))
+        mut("T10 pins too sparse to face their frame pins", "T10", edit_target(p0, lambda t: t["floorplan"].__setitem__("pin_pitch_um", 60)))
+        relp = f"targets/{p0}/pin_order.cfg"
+        txtp = read_file(world, relp)
+
+        def t10_swap(w, relp=relp, txtp=txtp):
+            # two pins of one side trade places in the file LibreLane reads
+            lines = txtp.split("\n")
+            i = next(k for k in range(len(lines) - 3) if lines[k][:1] not in "#$" and lines[k + 1].startswith("$")
+                     and lines[k + 2][:1] not in "#$")
+            lines[i], lines[i + 2] = lines[i + 2], lines[i]
+            w["files"][relp] = "\n".join(lines)
+            w["_skip_t5"] = True
+        mut("T10 pin order file puts a pin away from its frame pin", "T10", t10_swap)
+
+        def t10_drop(w, relp=relp, txtp=txtp):
+            lines = txtp.split("\n")
+            i = next(k for k in range(len(lines)) if lines[k][:1] not in "#$")
+            w["files"][relp] = "\n".join(lines[:i] + ["$1"] + lines[i + 1:])
+            w["_skip_t5"] = True
+        mut("T10 pin order file misses a core pin", "T10", t10_drop)
     mut("T8 cells overflow the die", "T8", lambda w: w["results"].__setitem__(m0, {"synth": {"area_um2": 10.0 * w["targets"][m0]["floorplan"]["die_um"][0] * w["targets"][m0]["floorplan"]["die_um"][1]}}))
 
     killed = 0
@@ -1436,6 +1700,33 @@ exit
 # frames
 # --------------------------------------------------------------------------
 
+def parse_def_pins(text: str, die_um: list) -> dict:
+    """{pin: [side, position along that side in um]} for every signal pin of
+    a frame's floorplan template. The side is the die edge the pin sits on
+    (W, E, S, N); the position is its centre along that edge. Supply pins
+    (several ports, or + USE POWER/GROUND) are left out."""
+    m = re.search(r"UNITS DISTANCE MICRONS (\d+)", text)
+    dbu = int(m.group(1)) if m else 1000
+    body = text[text.index("\nPINS "):text.index("END PINS")]
+    out = {}
+    for blk in re.split(r"\n\s*-\s+", body)[1:]:
+        name = blk.split()[0]
+        if blk.count("+ PORT") > 1 or re.search(r"\+ USE (POWER|GROUND)", blk):
+            continue
+        r = re.search(r"\+ LAYER \S+ \( (-?\d+) (-?\d+) \) \( (-?\d+) (-?\d+) \)", blk)
+        pl = re.search(r"\+ (?:PLACED|FIXED) \( (-?\d+) (-?\d+) \)", blk)
+        if not r or not pl:
+            continue
+        x0, y0, x1, y1 = (int(v) for v in r.groups())
+        px, py = (int(v) for v in pl.groups())
+        cx, cy = (px + (x0 + x1) / 2) / dbu, (py + (y0 + y1) / 2) / dbu
+        w, h = die_um
+        dist = {"W": abs(cx), "E": abs(cx - w), "S": abs(cy), "N": abs(cy - h)}
+        side = min(dist, key=dist.get)
+        out[name] = [side, round(cy if side in "WE" else cx, 3)]
+    return dict(sorted(out.items()))
+
+
 def parse_ports(text: str, module: str, defines: dict) -> dict:
     text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
     text = re.sub(r"//[^\n]*", "", text)
@@ -1496,6 +1787,11 @@ def refresh_frames(world: dict) -> int:
             text = fetch(fr["repo"], fr["commit"], fr["file"])
             got = parse_ports(text, fr["module"], num)
             got["source"] = f"{fr['repo']}/blob/{fr['commit']}/{fr['file']}"
+            # where each signal pin meets the frame edge, from the fixed
+            # floorplan template: the carrier core puts its own pin opposite
+            got["pins"] = parse_def_pins(fetch(fr["repo"], fr["commit"], fr["def_template"]),
+                                         fr["die_um"])
+            got["pins_source"] = f"{fr['repo']}/blob/{fr['commit']}/{fr['def_template']}"
             out[name] = got
     (FLOW / "frames.json").write_text(json.dumps(out, indent=1) + "\n")
     print(f"wrote {FLOW / 'frames.json'}: " + ", ".join(f"{k} {len(v['ports'])} ports" for k, v in out.items()))
@@ -1516,7 +1812,7 @@ def print_gates(rows) -> bool:
 
 def template_def_name(frame: str, fr: dict) -> str:
     """The floorplan template a frame's wrapper stage reads, under targets/.upstream/."""
-    if fr.get("template_power_pins"):
+    if fr.get("template_power_pins") or fr.get("template_pin_extend_um"):
         return f"{frame}.template.def"
     return f"{frame}/{fr['def_template']}"
 
@@ -1545,6 +1841,57 @@ def mark_power_pins(def_text: str, pins: list[str]) -> str:
     return "".join(out)
 
 
+PIN_SHAPE = re.compile(r"(\s*\+ LAYER \S+ )\( (-?\d+) (-?\d+) \) \( (-?\d+) (-?\d+) \)"
+                       r"(\s*\+ (?:PLACED|FIXED) )\( (-?\d+) (-?\d+) \) N(.*)$")
+
+
+def extend_template_pins(def_text: str, die_um: list, um: float) -> str:
+    """The template with every pin shape that sits on a die edge lengthened
+    by `um` towards the die centre: its outer end, width, layer and place
+    stay. A shape not on an edge, or not in orientation N, stops it."""
+    ext = round(um * 1000)
+    dx, dy = (round(v * 1000) for v in die_um)
+    out, in_pins, n = [], False, 0
+    for line in def_text.splitlines(keepends=True):
+        st = line.strip()
+        if st.startswith("PINS "):
+            in_pins = True
+        elif st.startswith("END PINS"):
+            in_pins = False
+        m = PIN_SHAPE.match(line.rstrip("\n")) if in_pins else None
+        if in_pins and "+ LAYER" in line and not m:
+            raise SystemExit(f"template pin shape not understood: {st}")
+        if m:
+            pre, x0, y0, x1, y1, mid, px, py, post = m.groups()
+            x0, y0, x1, y1, px, py = (int(v) for v in (x0, y0, x1, y1, px, py))
+            if px < 0:
+                x1 += ext                     # west edge
+            elif px > dx:
+                x0 -= ext                     # east edge
+            elif py < 0:
+                y1 += ext                     # south edge
+            elif py > dy:
+                y0 -= ext                     # north edge
+            else:
+                raise SystemExit(f"template pin shape not on a die edge: {st}")
+            line = f"{pre}( {x0} {y0} ) ( {x1} {y1} ){mid}( {px} {py} ) N{post}\n"
+            n += 1
+        out.append(line)
+    if not n:
+        raise SystemExit("template has no pin shapes to extend")
+    return "".join(out)
+
+
+def frame_template(fr: dict, src: str) -> str:
+    """The template the wrapper reads: upstream's, with the frame's
+    template_power_pins marked and its template_pin_extend_um applied."""
+    if fr.get("template_power_pins"):
+        src = mark_power_pins(src, fr["template_power_pins"])
+    if fr.get("template_pin_extend_um"):
+        src = extend_template_pins(src, fr["die_um"], fr["template_pin_extend_um"])
+    return src
+
+
 def fetch_upstream(world: dict, t: dict):
     c = t["carrier"]
     fr = world["frames"][c["frame"]]
@@ -1553,10 +1900,10 @@ def fetch_upstream(world: dict, t: dict):
         d.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(["git", "clone", "-q", "--filter=blob:none", fr["repo"], str(d)], check=True)
     subprocess.run(["git", "-C", str(d), "checkout", "-q", fr["commit"]], check=True)
-    if fr.get("template_power_pins"):
+    if fr.get("template_power_pins") or fr.get("template_pin_extend_um"):
         src = (d / fr["def_template"]).read_text()
         (TARGETS / ".upstream" / template_def_name(c["frame"], fr)).write_text(
-            mark_power_pins(src, fr["template_power_pins"]))
+            frame_template(fr, src))
 
 
 def print_failed_step(run: Path, lines: int = 120):
@@ -1684,7 +2031,7 @@ def main(argv=None) -> int:
         for x in errs:
             print("FAIL  " + x)
         n = len(world["targets"])
-        print(f"tapeout check: {n} targets, rules T1-T9, {len(errs)} problems")
+        print(f"tapeout check: {n} targets, rules T1-T10, {len(errs)} problems")
         return 1 if errs else 0
     if a.cmd in ("generate", "report"):
         for rel, text in generated_files(world).items():

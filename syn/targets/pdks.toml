@@ -16,6 +16,12 @@
 # gl_models  the cell simulation models, relative to the PDK directory, and
 # gl_defines the defines they need, for `tapeout.py glsim` (gate-level
 #            lockstep on a synthesised or routed netlist)
+# io_pins    the pin layers LibreLane's custom IO placer uses for a macro
+#            (IO_PIN_H_LAYER / IO_PIN_V_LAYER), each with its routing track
+#            [offset, pitch], minimum width and spacing, and the pin width
+#            multiple (IO_PIN_*_THICKNESS_MULT); tapeout.py derives the pin
+#            slots from them (io_slots) to put carrier-core pins opposite
+#            their frame pins
 
 [sky130A]
 description = "SkyWater 130 nm (open_pdks sky130A)"
@@ -35,6 +41,8 @@ limits = { max_transition_ns = 0.75, max_capacitance_pf = 0.2, max_fanout = 10 }
 source = "open_pdks 1.0.471: libs.tech/openlane/sky130_fd_sc_hd/config.tcl lines 27-65; LibreLane 3.0.14 pdk_compat.py"
 gl_models = ["libs.ref/sky130_fd_sc_hd/verilog/primitives.v", "libs.ref/sky130_fd_sc_hd/verilog/sky130_fd_sc_hd.v"]
 gl_defines = ["FUNCTIONAL", "UNIT_DELAY=#1"]
+io_pins = { h = { layer = "met3", track = [0.34, 0.68], width = 0.3, spacing = 0.3 }, v = { layer = "met2", track = [0.23, 0.46], width = 0.14, spacing = 0.14 }, thickness_mult = 2 }
+io_pins_source = "open_pdks 1.0.471: libs.tech/openlane/sky130_fd_sc_hd/tracks.info (met2 X 0.23 0.46, met3 Y 0.34 0.68), libs.tech/openlane/config.tcl lines 175-176 (FP_IO_HLAYER met3, FP_IO_VLAYER met2); libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef (met2 WIDTH 0.14 SPACING 0.14, met3 WIDTH 0.3 SPACING 0.3); LibreLane 3.0.14 steps/odb.py io_layer_variables (thickness multiple 2)"
 
 [gf180mcuD]
 description = "GlobalFoundries 180 nm MCU (open_pdks gf180mcuD), 5 V cells"

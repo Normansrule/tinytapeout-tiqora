@@ -83,8 +83,8 @@
             "instances": {
                 "tiqora": {
                     "location": [
-                        550,
-                        1990
+                        100,
+                        100
                     ],
                     "orientation": "N"
                 }
@@ -106,6 +106,12 @@
         3126.63,
         4726.63
     ],
+    "RUN_POST_GPL_DESIGN_REPAIR": false,
+    "RUN_POST_CTS_RESIZER_TIMING": false,
+    "RUN_POST_GRT_DESIGN_REPAIR": false,
+    "RUN_POST_GRT_RESIZER_TIMING": false,
+    "DESIGN_REPAIR_BUFFER_INPUT_PORTS": false,
+    "DESIGN_REPAIR_BUFFER_OUTPUT_PORTS": false,
     "RUN_ANTENNA_REPAIR": false,
     "DRT_ANTENNA_REPAIR_ITERS": 0,
     "PDN_CORE_RING": 1,

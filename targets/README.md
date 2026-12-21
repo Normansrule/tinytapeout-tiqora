@@ -47,7 +47,7 @@ syn/targets/                         the shared tool and PDK / frame facts
 
 ```bash
 python3 syn/targets/tapeout.py list          # the targets
-python3 syn/targets/tapeout.py check         # rules T1-T9 below
+python3 syn/targets/tapeout.py check         # rules T1-T10 below
 python3 syn/targets/tapeout.py generate      # after editing a targets/*.toml
 make -C test targets                         # check + lint + lockstep bench + all mutants
 
@@ -92,6 +92,13 @@ python3 syn/targets/tapeout.py glsim sky130-macro --pdk-root ~/pdk --netlist <ne
   not also set in the target's own `[librelane]` table. The tile's slew,
   RC and repair settings are measured fixes; inheriting them by name keeps
   every sky130 target on the same numbers.
+- **T10** a carrier core that faces its frame: the core lies inside the
+  frame die, its row bands and logic box inside the core, its
+  `pin_order.cfg` names exactly the core's signal pins, and every pin, at
+  the place LibreLane's IO placer gives it (worked out from the file and
+  the PDK's tracks in `pdks.toml` `io_pins`), sits on the same side as its
+  frame pin and no further along the edge than the gap between core and
+  die edge.
 
 `make -C test targets` also runs `test/tb_targets.sv`: the plain macro, the
 generated Caravel top and the generated Openframe top run in lockstep with
@@ -102,7 +109,7 @@ enable is compared on every clock from reset on. It also checks pad rules:
 input pads never drive, an Openframe pad that drives is in a driving mode.
 
 Each check has mutants (`tapeout.py mutants`, `tapeout.py rtl-mutants`):
-25 broken target descriptions, 490 broken or missing signoff metrics and 8
+30 broken target descriptions, 490 broken or missing signoff metrics and 8
 broken RTL lines or pin maps, each of which must make the check fail.
 
 ## Signoff gates
@@ -160,6 +167,23 @@ with the whole metrics file and the gate table.
   signal pins; the wrapper stage reads a copy with those 14 pins marked
   as power or ground and nothing else changed (`template_power_pins` in
   `syn/targets/frames.toml`), as the Caravel template already marks them.
+  That copy also lengthens every pin shape 0.5 um into the die
+  (`template_pin_extend_um`): upstream's pins reach 0.28 um in, short of a
+  routing track on the left and bottom edges, and detailed routing stopped
+  with 22 pins it could not reach (DRT-1231).
+- **Carrier floorplan (Caravel and Openframe).** The core fills the frame
+  but for a margin (Caravel 40 um, Openframe 100 um, inside its power ring),
+  with each core pin opposite the frame pin it is wired to
+  (`pin_order.cfg`, generated from the frame template's pin positions in
+  `frames.json`). The wrapper is wiring only, so its wires are now the
+  margin, not millimetres: with a 380 um core in one corner, every pad wire
+  in the cell-less wrapper failed max slew and capacitance (about 1 mm of
+  sky130 met3 is already 0.2 pF), and repeaters cannot go where there are
+  no powered rows. The long pad wires are inside the core, where design
+  repair buffers them. Rows exist only in 30 um bands every 400 um and a
+  300 um logic box in the middle (`row_bands_um`, `logic_box_um`,
+  `FP_OBSTRUCTIONS`), so the core is not millimetres of fill cells; every
+  band runs the full width, so each row crosses the core's power stripes.
 - **gf180** changes nothing in the RTL: the core has no technology cells.
 - **IHP SG13G2** changes nothing in the RTL either. Its cell rows are
   3.78 um tall against sky130's 2.72, so the same logic is about twice the
