@@ -728,6 +728,14 @@ def gen_configs(world: dict, t: dict) -> dict[str, str]:
             # it, a sparse box routes with 0 overflow (exp-grt run
             # 50782972550: 0 at 800 um and density 30)
             core["PL_ROUTABILITY_DRIVEN"] = False
+            # With the default step bound (1.05) global placement diverged
+            # with a fifth of the cell area still overlapping (Tiqora
+            # Caravel: GPL-0323, reverted to overflow 0.198; Openframe
+            # reverted to iteration 307), and detailed routing then faced
+            # 12,763 violations in the clumps (targets run 50785011040).
+            # At 1.02 both cores converge to overflow 0.10, Caravel with
+            # 2.7 times less HPWL (exp-gpl run 50880956383).
+            core["PL_MAX_PHI_COEFFICIENT"] = 1.02
             # a buffer that repair puts on a long wire is legalised into a
             # band, at most half a band pitch away
             core["PL_MAX_DISPLACEMENT_Y"] = t["floorplan"]["row_bands_um"][0]

@@ -192,5 +192,6 @@
         ]
     ],
     "PL_ROUTABILITY_DRIVEN": false,
+    "PL_MAX_PHI_COEFFICIENT": 1.02,
     "PL_MAX_DISPLACEMENT_Y": 400
 }

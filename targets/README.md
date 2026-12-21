@@ -188,6 +188,10 @@ with the whole metrics file and the gate table.
   the rest): left free, it spread the logic over the whole die towards the
   pins and the core's own paths failed setup by tens of nanoseconds.
   Repair buffers, tie cells and the clock tree still go into the bands.
+  With most of the die blocked, global placement diverged at its default
+  step bound and left a fifth of the cells overlapping, which detailed
+  routing could not untangle; a smaller bound (`PL_MAX_PHI_COEFFICIENT`
+  1.02) converges.
 - **gf180** changes nothing in the RTL: the core has no technology cells.
 - **IHP SG13G2** changes nothing in the RTL either. Its cell rows are
   3.78 um tall against sky130's 2.72, so the same logic is about twice the
