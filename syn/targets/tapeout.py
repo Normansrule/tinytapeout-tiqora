@@ -746,6 +746,16 @@ def gen_configs(world: dict, t: dict) -> dict[str, str]:
             # a buffer that repair puts on a long wire is legalised into a
             # band, at most half a band pitch away
             core["PL_MAX_DISPLACEMENT_Y"] = t["floorplan"]["row_bands_um"][0]
+            # The clock pin is at the die edge and the clock root buffer in
+            # the box: unbuffered, that wire failed max cap (0.296 pF) and
+            # max slew (1.51 ns at the root buffer) in every corner (Tiqora
+            # Caravel, targets run 50883964921). Repair cuts it into pieces
+            # of at most 400 um, about 0.08 pF of met3 each.
+            core["CTS_CLK_MAX_WIRE_LENGTH"] = 400
+            # In the wrapper, five pad inputs failed the met3 antenna ratio
+            # (1.25 to 1.30 of 400) at core pins with no diode (same run);
+            # a diode on each core input gives the pin diffusion area.
+            core["DIODE_ON_PORTS"] = "in"
         out[f"targets/{t['_stem']}/core.json"] = json.dumps(core, indent=4) + "\n"
         run = "dir::runs/core/final"
         cc = c["core"]
