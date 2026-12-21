@@ -181,7 +181,7 @@ with the whole metrics file and the gate table.
   sky130 met3 is already 0.2 pF), and repeaters cannot go where there are
   no powered rows. The long pad wires are inside the core, where design
   repair buffers them. Rows exist only in 30 um bands every 400 um and a
-  300 um logic box in the middle (`row_bands_um`, `logic_box_um`,
+  logic box in the middle (`row_bands_um`, `logic_box_um`,
   `FP_OBSTRUCTIONS`), so the core is not millimetres of fill cells; every
   band runs the full width, so each row crosses the core's power stripes.
   Global placement may use only the logic box (`PL_SOFT_OBSTRUCTIONS` on

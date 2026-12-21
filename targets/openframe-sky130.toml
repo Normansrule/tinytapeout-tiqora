@@ -28,13 +28,18 @@ io_delay_pct = 20
 # ring 36-78 um from each edge): 100 um margin, each pin opposite the frame
 # pin it is wired to, so the wrapper's wires are each about 100 um and the
 # long pad wires, with their repeaters, are inside the core. Standard-cell
-# rows only in 30 um bands every 400 um and in the 300 um logic box in the
-# middle (tapeout.py row_obstructions).
+# rows only in 30 um bands every 400 um and in an 800 um logic box in the
+# middle (tapeout.py row_obstructions), so the core is not a sea of fill;
+# global placement may use only the box. Box and density are measured:
+# global routing overflowed inside a 440 um box (295, Tiqora targets run
+# 50762845085) and in a 450 um box at density 60 (22245, Serial exp-grt run
+# 50770524775); an 800 um box at density 30 (Tiqora Caravel and Openframe)
+# or 35 (Serial Caravel) had 0 (exp-grt runs 50782972550, 50782977241).
 die_um = [2966, 4566]
-density_pct = 60
+density_pct = 35
 max_util_pct = 45
 row_bands_um = [400, 30]
-logic_box_um = [1333, 2133, 1633, 2433]
+logic_box_um = [1083, 1883, 1883, 2683]
 pin_pitch_um = 2.7
 
 [signoff]

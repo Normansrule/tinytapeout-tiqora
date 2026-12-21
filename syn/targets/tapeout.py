@@ -722,6 +722,12 @@ def gen_configs(world: dict, t: dict) -> dict[str, str]:
         if obs:
             core["FP_OBSTRUCTIONS"] = obs
             core["PL_SOFT_OBSTRUCTIONS"] = soft_obstructions(t)
+            # Routability-driven global placement diverged (GPL-0305) on
+            # every Caravel core tried with the logic held in a box
+            # (exp-grt runs 50770386631, 50782972550, 50770524775); without
+            # it, a sparse box routes with 0 overflow (exp-grt run
+            # 50782972550: 0 at 800 um and density 30)
+            core["PL_ROUTABILITY_DRIVEN"] = False
             # a buffer that repair puts on a long wire is legalised into a
             # band, at most half a band pitch away
             core["PL_MAX_DISPLACEMENT_Y"] = t["floorplan"]["row_bands_um"][0]
