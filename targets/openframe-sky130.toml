@@ -35,8 +35,12 @@ io_delay_pct = 20
 # 50762845085) and in a 450 um box at density 60 (22245, Serial exp-grt run
 # 50770524775); an 800 um box at density 30 (Tiqora Caravel and Openframe)
 # or 35 (Serial Caravel) had 0 (exp-grt runs 50782972550, 50782977241).
+# This core overflowed in an 800 um box at density 35 (2015 boxes, exp-grt
+# run 50799296140; 14870 overflow in targets run 50785028252) and 30 (1223)
+# and in a 1000 um box at 30 (616, exp-grt run 50803578741); at 800 um and
+# 25 it routes with 0 overflow and 0.70 m of wire (same run).
 die_um = [2966, 4566]
-density_pct = 35
+density_pct = 25
 max_util_pct = 45
 row_bands_um = [400, 30]
 logic_box_um = [1083, 1883, 1883, 2683]
