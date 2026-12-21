@@ -13,8 +13,6 @@ jobs:
       matrix:
         include:
           - { target: openframe-sky130, v: "800 35 0 0" }
-          - { target: caravel-sky130, v: "800 35 0 0" }
-          - { target: openframe-sky130, v: "800 30 0 0" }
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6

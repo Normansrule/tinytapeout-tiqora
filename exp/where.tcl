@@ -46,3 +46,20 @@ puts "signal nets [llength $rows], total HPWL [format %.0f $tot] um; longest 25:
 foreach r [lrange $rows 0 24] { puts [format "  %8.0f um  %3d pins  %s" {*}$r] }
 set n500 0; foreach r $rows { if {[lindex $r 0] > 500} { incr n500 } }
 puts "nets over 500 um: $n500"
+set shown 0
+foreach inst [$block getInsts] {
+  if {[[$inst getMaster] getName] ne "sky130_fd_sc_hd__conb_1"} { continue }
+  lassign [$inst getLocation] x y
+  set x [expr {$x / $dbu}]; set y [expr {$y / $dbu}]
+  if {!(($x >= 2800 && $y >= 4400) || ($x < 200 && $y < 200))} { continue }
+  if {[incr shown] > 12} { break }
+  set s "tie [$inst getName] at $x,$y placed [$inst getPlacementStatus]:"
+  foreach it [$inst getITerms] {
+    set n [$it getNet]
+    if {$n eq "NULL"} { continue }
+    append s " [[$it getMTerm] getName]->[$n getName] ([$n getSigType])"
+    foreach o [$n getITerms] { if {[$o getInst] ne $inst} { lassign [$o getAvgXY] ok ox oy; append s " [[$o getInst] getName]/[[$o getMTerm] getName]@[expr {$ox/$dbu}],[expr {$oy/$dbu}]" } }
+    foreach b [$n getBTerms] { lassign [$b getFirstPinLocation] ok ox oy; append s " port [$b getName]@[expr {$ox/$dbu}],[expr {$oy/$dbu}]" }
+  }
+  puts $s
+}
