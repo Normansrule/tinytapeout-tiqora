@@ -47,7 +47,7 @@ syn/targets/                         the shared tool and PDK / frame facts
 
 ```bash
 python3 syn/targets/tapeout.py list          # the targets
-python3 syn/targets/tapeout.py check         # rules T1-T9 below
+python3 syn/targets/tapeout.py check         # rules T1-T10 below
 python3 syn/targets/tapeout.py generate      # after editing a targets/*.toml
 make -C test targets                         # check + lint + lockstep bench + all mutants
 
@@ -62,6 +62,8 @@ python3 syn/targets/tapeout.py signoff sky130-macro targets/sky130-macro/runs/co
 
 # gate-level lockstep (G7) on any netlist, with the PDK's own cell models:
 python3 syn/targets/tapeout.py glsim sky130-macro --pdk-root ~/pdk --netlist <netlist.v> --mutants
+# the same, and on a mismatch walk the first X on an output back to its source:
+python3 syn/targets/tapeout.py glsim sky130-macro --pdk-root ~/pdk --netlist <netlist.v> --xtrace
 ```
 
 `--pdk-root` is the directory that holds `sky130A/`, `gf180mcuD/` or
@@ -91,7 +93,12 @@ python3 syn/targets/tapeout.py glsim sky130-macro --pdk-root ~/pdk --netlist <ne
   (`inherit_tt`) exists in `src/config.json`, is a LibreLane variable and is
   not also set in the target's own `[librelane]` table. The tile's slew,
   RC and repair settings are measured fixes; inheriting them by name keeps
-  every sky130 target on the same numbers.
+  every sky130 target on the same numbers. `inherit_tt` may also name
+  `meta.substituting_steps`, the tile's extra flow steps (a second post-route
+  design repair), which then may not be set by the target as well.
+- **T10** a target's `substituting_steps` (its own `[substituting_steps]`
+  table, or inherited) name steps of LibreLane 3.0.14's Classic flow, so
+  the run inserts the step the file means instead of failing to start.
 
 `make -C test targets` also runs `test/tb_targets.sv`: the plain macro, the
 generated Caravel top and the generated Openframe top run in lockstep with
@@ -102,7 +109,7 @@ enable is compared on every clock from reset on. It also checks pad rules:
 input pads never drive, an Openframe pad that drives is in a driving mode.
 
 Each check has mutants (`tapeout.py mutants`, `tapeout.py rtl-mutants`):
-25 broken target descriptions, 490 broken or missing signoff metrics and 8
+29 broken target descriptions, 490 broken or missing signoff metrics and 8
 broken RTL lines or pin maps, each of which must make the check fail.
 
 ## Signoff gates
@@ -126,6 +133,15 @@ must fail both. Two simulator facts it handles: sky130 and gf180 models
 need `FUNCTIONAL` and a unit delay, and the IHP models feed their flops only
 from `$setuphold` delayed copies that Icarus never drives, so a copy of the
 model drives each `delayed_X` from `X` (`gl_drive_delayed` in `pdks.toml`).
+`glsim --mutants` also checks one netlist change that must not matter: every
+use of the clock goes through eight more zero-delay buffers (`clock-tree`),
+as clock-tree synthesis adds, so a flip-flop sees the edge a few delta
+cycles later; the bench must give the same result. It can, because the bench
+leaves reset and starts the host on a falling edge, away from the race.
+When G7 fails, `harden` (and `glsim --xtrace`) dumps the netlist instance
+until the first mismatch and walks the first X on an output pin back to its
+source: a flip-flop never loaded since time 0, a cell whose output went X
+with every input known, a constant X or a top input. Diagnostics only.
 
 The `harden` job in `.github/workflows/targets.yaml` runs LibreLane for each
 target and then these gates; the job fails when a gate fails, and its log ends
