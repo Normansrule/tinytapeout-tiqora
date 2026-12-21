@@ -98,7 +98,9 @@ python3 syn/targets/tapeout.py glsim sky130-macro --pdk-root ~/pdk --netlist <ne
   the place LibreLane's IO placer gives it (worked out from the file and
   the PDK's tracks in `pdks.toml` `io_pins`), sits on the same side as its
   frame pin and no further along the edge than the gap between core and
-  die edge.
+  die edge. A carrier's `pnr_max_fanout`, if set, is below the PDK's max
+  fanout: place and route then repairs to that limit (a generated
+  `pnr.sdc`) and the signoff STA keeps LibreLane's `base.sdc`.
 
 `make -C test targets` also runs `test/tb_targets.sv`: the plain macro, the
 generated Caravel top and the generated Openframe top run in lockstep with
@@ -109,7 +111,7 @@ enable is compared on every clock from reset on. It also checks pad rules:
 input pads never drive, an Openframe pad that drives is in a driving mode.
 
 Each check has mutants (`tapeout.py mutants`, `tapeout.py rtl-mutants`):
-30 broken target descriptions, 490 broken or missing signoff metrics and 8
+31 broken target descriptions, 490 broken or missing signoff metrics and 8
 broken RTL lines or pin maps, each of which must make the check fail.
 
 ## Signoff gates

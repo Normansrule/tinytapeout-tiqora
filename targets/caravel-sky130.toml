@@ -74,6 +74,11 @@ RUN_POST_GRT_DESIGN_REPAIR = 1
 RUN_POST_GRT_RESIZER_TIMING = 1
 
 [carrier]
+# Place and route repairs to fanout 6, signoff checks the PDK's 10: the
+# diodes that antenna repair adds after the last design repair are loads,
+# and nets repaired to 10 ended at 12 (Openframe 5 nets, Caravel 1; targets
+# run 50904232557).
+pnr_max_fanout = 6
 frame = "caravel"
 macro = "tiqora_serial_macro"
 core = "tiqora_serial_caravel_core"

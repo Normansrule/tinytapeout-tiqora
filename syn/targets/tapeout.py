@@ -48,7 +48,8 @@ The rules `check` enforces (each one has a mutant in `mutants`):
   T10 a carrier core's floorplan: the core lies inside the frame die, its
       row bands and logic box inside the core, its pin order names exactly
       the core's signal pins, and each pin sits opposite its frame pin, no
-      further along the edge than the gap between core and die edge
+      further along the edge than the gap between core and die edge; a
+      pnr_max_fanout is below the PDK's max fanout (tighter only)
 """
 from __future__ import annotations
 
@@ -756,6 +757,21 @@ def gen_configs(world: dict, t: dict) -> dict[str, str]:
             # (1.25 to 1.30 of 400) at core pins with no diode (same run);
             # a diode on each core input gives the pin diffusion area.
             core["DIODE_ON_PORTS"] = "in"
+        if "pnr_max_fanout" in c:
+            # Antenna repair puts its diodes on nets after the last design
+            # repair, and each diode is a load: nets repaired to the fanout
+            # limit end above it. Place and route repairs to a lower limit;
+            # the signoff STA keeps LibreLane's base.sdc and the PDK limit.
+            core["PNR_SDC_FILE"] = "dir::pnr.sdc"
+            core["SIGNOFF_SDC_FILE"] = "dir::signoff.sdc"
+            gen = f"# {GENERATED.format(src=t['_file'])}\n"
+            out[f"targets/{t['_stem']}/pnr.sdc"] = (
+                gen + "# Place and route only: fanout below the PDK's limit, room for antenna diodes.\n"
+                "source $::env(SCRIPTS_DIR)/base.sdc\n"
+                f"set_max_fanout {c['pnr_max_fanout']} [current_design]\n")
+            out[f"targets/{t['_stem']}/signoff.sdc"] = (
+                gen + "# Signoff: LibreLane's base.sdc as it is, with the PDK limits.\n"
+                "source $::env(SCRIPTS_DIR)/base.sdc\n")
         out[f"targets/{t['_stem']}/core.json"] = json.dumps(core, indent=4) + "\n"
         run = "dir::runs/core/final"
         cc = c["core"]
@@ -1118,6 +1134,10 @@ def check(world: dict, verbose=False) -> list[str]:
         if min(gap.values()) < 0:
             e("T10", f"{name}: core {w:g} x {h:g} at ({lx:g}, {ly:g}) leaves the {fw:g} x {fh:g} frame die")
             continue
+        lim = world["pdks"][t["pdk"]]["limits"]["max_fanout"]
+        pf = c.get("pnr_max_fanout")
+        if pf is not None and not (isinstance(pf, int) and 0 < pf < lim):
+            e("T10", f"{name}: pnr_max_fanout {pf!r} is not a whole number below the PDK's max fanout {lim}")
         boxes = row_obstructions(t) + ([t["floorplan"]["logic_box_um"]] if "logic_box_um" in t["floorplan"] else [])
         for r in boxes:
             if not (0 <= r[0] < r[2] <= w and 0 <= r[1] < r[3] <= h):
@@ -1317,6 +1337,7 @@ def mutants(world: dict) -> int:
     if pc:
         p0 = pc[0]["_stem"]
         mut("T10 core leaves the frame die", "T10", edit_target(p0, lambda t: t["carrier"].__setitem__("location_um", [t["carrier"]["location_um"][0] + 100, t["carrier"]["location_um"][1]])))
+        mut("T10 place-and-route fanout not below the PDK's", "T10", edit_target(p0, lambda t: t["carrier"].__setitem__("pnr_max_fanout", 10)))
         mut("T10 logic box outside the core", "T10", edit_target(p0, lambda t: t["floorplan"].__setitem__("logic_box_um", [-10, 0, 100, 100])))
         mut("T10 pins too sparse to face their frame pins", "T10", edit_target(p0, lambda t: t["floorplan"].__setitem__("pin_pitch_um", 60)))
         relp = f"targets/{p0}/pin_order.cfg"
