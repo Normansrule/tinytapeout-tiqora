@@ -12,7 +12,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: caravel-sky130, v: "800 35 0" }
           - { target: openframe-sky130, v: "800 35 0" }
     steps:
       - uses: actions/checkout@v6
@@ -29,23 +28,9 @@ jobs:
         if: always()
         run: |
           d=targets/${{ matrix.target }}/runs/c
-          for step in globalplacement repairdesignpostgpl resizertimingpostcts; do
+          for step in repairdesignpostgpl resizertimingpostcts; do
             odb=$(ls -d $d/*-openroad-$step/*.odb | tail -1)
             echo "=== $odb"
             box=$(python3 -c "import json;c=json.load(open('targets/${{ matrix.target }}/core.json'));s=c['PL_SOFT_OBSTRUCTIONS'];print(s[2][2],s[0][3],s[3][0],s[1][1])")
-            docker run --rm -e ODB=$odb -e BOX="$box" -v $PWD:$PWD -w $PWD ghcr.io/librelane/librelane:3.0.14 openroad -exit exp/where.tcl 2>&1 | grep -v "^OpenROAD\|^Features\|^This program\|^license" | tail -60
+            docker run --rm -e ODB=$odb -e BOX="$box" -v $PWD:$PWD -w $PWD ghcr.io/librelane/librelane:3.0.14 openroad -exit exp/where.tcl 2>&1 | grep -v "^OpenROAD\|^Features\|^This program\|^license" | tail -90
           done
-      - name: Global route with a congestion report
-        timeout-minutes: 40
-        run: |
-          d=targets/${{ matrix.target }}/runs/c
-          odb=$(ls -d $d/*-openroad-resizertimingpostcts/*.odb | tail -1)
-          echo "odb: $odb"
-          cat > grt.tcl <<TCL
-          read_db $odb
-          set_routing_layers -signal met1-met4
-          set_global_routing_layer_adjustment * 0.15
-          global_route -congestion_iterations 50 -allow_congestion -congestion_report_file $PWD/congestion.rpt -verbose
-          TCL
-          docker run --rm -v $PWD:$PWD -w $PWD ghcr.io/librelane/librelane:3.0.14 openroad -exit grt.tcl 2>&1 | tail -40
-          python3 exp/cong.py congestion.rpt
