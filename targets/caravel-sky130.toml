@@ -69,6 +69,9 @@ PDN_MULTILAYER = 0
 # with repair after placement only, the routed Caravel core failed max slew
 # on 73 pins at ss (fanout nets, up to 1.27 ns; targets run 50891695031).
 RUN_POST_GRT_DESIGN_REPAIR = 1
+# and so does timing repair: the routed Openframe core missed setup by
+# 0.125 ns flop to flop at max_ss without it (same run).
+RUN_POST_GRT_RESIZER_TIMING = 1
 
 [carrier]
 frame = "caravel"
