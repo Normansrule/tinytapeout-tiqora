@@ -1,0 +1,34 @@
+name: exp-fan
+on:
+  push:
+    branches: [exp-of-grt]
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [caravel-sky130]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install librelane==3.0.14
+      - name: Core flow
+        run: |
+          librelane --docker-no-tty --dockerized --pdk sky130A --run-tag c --overwrite targets/${{ matrix.target }}/core.json > flow.txt 2>&1 || true
+          grep -E "Inserted [0-9]+ diodes|RSZ-0035|RSZ-0038|ERROR" flow.txt | head -20
+      - name: Nets over fanout 10, by step
+        if: always()
+        run: |
+          d=targets/${{ matrix.target }}/runs/c
+          for s in repairdesignpostgrt odb-diodesonports openroad-repairantennas resizertimingpostgrt detailedrouting; do
+            odb=$(ls -d $d/*$s*/*.odb $d/*$s*/*/*.odb 2>/dev/null | tail -1)
+            [ -n "$odb" ] || continue
+            echo "=== $odb"
+            docker run --rm -e ODB=$odb -v $PWD:$PWD -w $PWD ghcr.io/librelane/librelane:3.0.14 openroad -exit exp/fanout.tcl 2>&1 | grep " loads " | cut -c1-600
+          done

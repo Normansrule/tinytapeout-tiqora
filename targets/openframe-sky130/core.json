@@ -26,7 +26,7 @@
         2966,
         4566
     ],
-    "PL_TARGET_DENSITY_PCT": 60,
+    "PL_TARGET_DENSITY_PCT": 20,
     "VDD_NETS": [
         "vccd1"
     ],
@@ -73,9 +73,12 @@
     "SYNTH_EXCLUDED_CELL_FILE": "dir::../../src/synth_exclude.cells",
     "PNR_EXCLUDED_CELL_FILE": "dir::../../src/pnr_exclude.cells",
     "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.1,
+    "GRT_ADJUSTMENT": 0.15,
     "CTS_SINK_CLUSTERING_SIZE": 10,
     "RT_MAX_LAYER": "met4",
     "PDN_MULTILAYER": 0,
+    "RUN_POST_GRT_DESIGN_REPAIR": 1,
+    "RUN_POST_GRT_RESIZER_TIMING": 1,
     "IO_PIN_ORDER_CFG": "dir::pin_order.cfg",
     "ERRORS_ON_UNMATCHED_IO": "both",
     "FP_OBSTRUCTIONS": [
@@ -106,43 +109,49 @@
         [
             0,
             1630.0,
+            1083,
+            2000.0
+        ],
+        [
+            1883,
+            1630.0,
             2966,
             2000.0
         ],
         [
+            1083,
+            1630.0,
+            1883,
+            1883
+        ],
+        [
             0,
             2030.0,
-            1333,
+            1083,
             2400.0
         ],
         [
-            1633,
+            1883,
             2030.0,
             2966,
             2400.0
         ],
         [
-            1333,
-            2030.0,
-            1633,
-            2133
-        ],
-        [
             0,
             2430.0,
-            1333,
+            1083,
             2800.0
         ],
         [
-            1633,
+            1883,
             2430.0,
             2966,
             2800.0
         ],
         [
-            1333,
-            2433,
-            1633,
+            1083,
+            2683,
+            1883,
             2800.0
         ],
         [
@@ -181,26 +190,34 @@
             0,
             0,
             2966,
-            2133
+            1883
         ],
         [
             0,
-            2433,
+            2683,
             2966,
             4566
         ],
         [
             0,
-            2133,
-            1333,
-            2433
+            1883,
+            1083,
+            2683
         ],
         [
-            1633,
-            2133,
+            1883,
+            1883,
             2966,
-            2433
+            2683
         ]
     ],
-    "PL_MAX_DISPLACEMENT_Y": 400
+    "PL_ROUTABILITY_DRIVEN": false,
+    "PL_MAX_PHI_COEFFICIENT": 1.02,
+    "GPL_CELL_PADDING": 4,
+    "DPL_CELL_PADDING": 2,
+    "PL_MAX_DISPLACEMENT_Y": 400,
+    "CTS_CLK_MAX_WIRE_LENGTH": 400,
+    "DIODE_ON_PORTS": "in",
+    "PNR_SDC_FILE": "dir::pnr.sdc",
+    "SIGNOFF_SDC_FILE": "dir::signoff.sdc"
 }

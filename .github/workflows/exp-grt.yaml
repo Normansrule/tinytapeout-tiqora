@@ -1,7 +1,7 @@
 name: exp-grt
 on:
   push:
-    branches: [exp-of-grt]
+    branches: [exp-off]
 permissions:
   contents: read
 jobs:
