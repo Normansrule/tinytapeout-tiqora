@@ -48,6 +48,11 @@ hold_min_ns = 0.0
 max_util_pct = 70
 
 [librelane]
+# Global routing holds back 15% of the tracks, not LibreLane's 30%: at 30%
+# the Caravel core's box ended with 1 overflow and the flow stopped
+# (GRT-0116, targets run 50785028252); at 15% the same floorplan had 0
+# (exp-grt run 50782977241). Tiqora's carriers use the same value.
+GRT_ADJUSTMENT = 0.15
 CTS_SINK_CLUSTERING_SIZE = 10
 RT_MAX_LAYER = "met4"
 PDN_MULTILAYER = 0
