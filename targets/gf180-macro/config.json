@@ -43,6 +43,8 @@
             "+OpenROAD.ResizerTimingPostGRT": "OpenROAD.RepairDesignPostGRT"
         }
     },
+    "PNR_SDC_FILE": "dir::pnr.sdc",
+    "SIGNOFF_SDC_FILE": "dir::signoff.sdc",
     "KLAYOUT_DRC_RUNSET": "pdk_dir::libs.tech/klayout/tech/drc/gf180mcu.drc",
     "KLAYOUT_DRC_DEFINES": {
         "feol": "true",
@@ -55,9 +57,10 @@
         "run_mode": "deep"
     },
     "PNR_CORNERS": [
-        "nom_tt_025C_5v00",
-        "nom_ss_125C_4v50"
+        "nom_ss_125C_4v50",
+        "nom_tt_025C_5v00"
     ],
+    "CTS_MAX_CAP": 0.15,
     "DESIGN_REPAIR_MAX_WIRE_LENGTH": 300,
     "GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH": 300,
     "CTS_DISTANCE_BETWEEN_BUFFERS": 60,

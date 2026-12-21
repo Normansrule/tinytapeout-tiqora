@@ -37,12 +37,17 @@ max_util_pct = 70
 # margins the sky130 tiles use, then repairs timing and runs the design
 # repair a second time after it, so the hold buffers it inserts are
 # repaired as well.
+[pnr_limits]
+max_transition_ns = 1.75
+max_capacitance_pf = 0.15
+
 [substituting_steps]
 "+OpenROAD.ResizerTimingPostGRT" = "OpenROAD.RepairDesignPostGRT"
 
 [librelane]
-# EXPERIMENT sgc: buffer long wires, spread the clock tree
-PNR_CORNERS = ["nom_tt_025C_5v00", "nom_ss_125C_4v50"]
+# EXPERIMENT sgh: sgc + place-and-route limits, ss first, CTS max cap
+PNR_CORNERS = ["nom_ss_125C_4v50", "nom_tt_025C_5v00"]
+CTS_MAX_CAP = 0.15
 DESIGN_REPAIR_MAX_WIRE_LENGTH = 300
 GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH = 300
 CTS_DISTANCE_BETWEEN_BUFFERS = 60
