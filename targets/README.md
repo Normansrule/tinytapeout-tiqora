@@ -47,7 +47,7 @@ syn/targets/                         the shared tool and PDK / frame facts
 
 ```bash
 python3 syn/targets/tapeout.py list          # the targets
-python3 syn/targets/tapeout.py check         # rules T1-T12 below
+python3 syn/targets/tapeout.py check         # rules T1-T13 below
 python3 syn/targets/tapeout.py generate      # after editing a targets/*.toml
 make -C test targets                         # check + lint + lockstep bench + all mutants
 
@@ -114,6 +114,14 @@ python3 syn/targets/tapeout.py glsim sky130-macro --pdk-root ~/pdk --netlist <ne
   the PDK's tracks in `pdks.toml` `io_pins`), sits on the same side as its
   frame pin and no further along the edge than the gap between core and
   die edge.
+- **T13** a target's `[lockstep]` table, which changes its bench and G7 for
+  a feature build (`defines`, `rtl`, `programs`, `netlist_mutants`,
+  `harden_mutants`): only known keys, every feature define the target
+  synthesises with (`[design] defines`) also a bench define, extra RTL that
+  exists, programs that `test/Makefile` `prog` builds, netlist mutants of
+  the form `net-stuck:NET[i]`. No target here has one (Tiqora's
+  `sky130-macro-modes` does), so the rule has nothing to check here and its
+  mutants are skipped.
 
 `make -C test targets` also runs `test/tb_targets.sv`: the plain macro, the
 generated Caravel top and the generated Openframe top run in lockstep with
