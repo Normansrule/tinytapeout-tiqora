@@ -1,6 +1,6 @@
 {
-  "verdict": "FAIL: core 49/55, wrapper 33/52 (wrapper: 9 antenna nets, capacitance on 48 pad wires, slew; timing, DRC and LVS pass) — run 44651901727",
+  "verdict": "PASS: core 55/55, G7 PASS, wrapper 52/52 (worst setup +4.419 ns core, +4.329 ns wrapper, max_ss; worst hold +0.084 ns min_ff; router, Magic and KLayout DRC, LVS, antenna 0) — run 50932326587",
   "measured": "LibreLane 3.0.14 --dockerized, tapeout.py signoff, GitHub targets workflow",
-  "run": "https://github.com/Normansrule/tinytapeout-tiqora/actions/runs/44651901727",
-  "commit": "64b047b"
+  "run": "https://github.com/Normansrule/tinytapeout-tiqora/actions/runs/50932326587",
+  "commit": "bed4c35"
 }
