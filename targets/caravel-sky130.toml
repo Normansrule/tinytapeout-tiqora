@@ -29,9 +29,27 @@ clock_period_ns = 25.0
 io_delay_pct = 20
 
 [floorplan]
-die_um = [250, 250]
-density_pct = 60
+# The core fills the user area (2920 x 3520) but for a 40 um margin, with
+# each pin opposite the frame pin it is wired to, so the wrapper's wires
+# are each about 40 um and the long pad wires, with their repeaters, are
+# inside the core where design repair can buffer them. Standard-cell rows
+# only in 30 um bands every 400 um and in an 800 um logic box in the
+# middle (tapeout.py row_obstructions), so the core is not a sea of fill;
+# global placement may use only the box. Box and density are measured:
+# global routing overflowed inside a 440 um box (295, Tiqora targets run
+# 50762845085) and in a 450 um box at density 60 (22245, Serial exp-grt run
+# 50770524775); an 800 um box at density 30 (Tiqora Caravel and Openframe)
+# or 35 (Serial Caravel) had 0 (exp-grt runs 50782972550, 50782977241).
+# Detailed routing still met clumps at the box side facing most pins; at
+# density 20 with placement padding the Tiqora Openframe core had 43
+# violations after three iterations, against 585 at density 30 without
+# padding (exp-drt run 50887897092).
+die_um = [2840, 3440]
+density_pct = 20
 max_util_pct = 45
+row_bands_um = [400, 30]
+logic_box_um = [1020, 1320, 1820, 2120]
+pin_pitch_um = 2.7
 
 [signoff]
 setup_min_ns = 0.0
@@ -39,16 +57,35 @@ hold_min_ns = 0.0
 max_util_pct = 70
 
 [librelane]
+# Global routing holds back 15% of the tracks, not LibreLane's 30%: at 30%
+# the Caravel core's box ended with 1 overflow and the flow stopped
+# (GRT-0116, targets run 50785028252); at 15% the same floorplan had 0
+# (exp-grt run 50782977241). Tiqora's carriers use the same value.
+GRT_ADJUSTMENT = 0.15
 CTS_SINK_CLUSTERING_SIZE = 10
 RT_MAX_LAYER = "met4"
 PDN_MULTILAYER = 0
+# Design repair runs again after global routing, as in Tiqora's carriers:
+# with repair after placement only, the routed Caravel core failed max slew
+# on 73 pins at ss (fanout nets, up to 1.27 ns; targets run 50891695031).
+RUN_POST_GRT_DESIGN_REPAIR = 1
+# and so does timing repair: the routed Openframe core missed setup by
+# 0.125 ns flop to flop at max_ss without it (same run).
+RUN_POST_GRT_RESIZER_TIMING = 1
+# Design repair also cuts long wires every 300 um. Without it a buf_12
+# drove one or2 input over a long wire: detailed-routing antenna repair
+# put 11 diodes on that one pin, and the buffer driving it
+# ended at fanout 12 over the PDK's 10 (Caravel; Openframe had 4 such
+# nets; targets run 50919490290, exp-fan run 50927950875).
+DESIGN_REPAIR_MAX_WIRE_LENGTH = 300
+GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH = 300
 
 [carrier]
 frame = "caravel"
 macro = "tiqora_serial_macro"
 core = "tiqora_serial_caravel_core"
 instance = "mprj"
-location_um = [60, 15]          # caravel_user_project macro.cfg places mprj here
+location_um = [40, 40]          # 40 um from each edge of the user area
 clock = "wb_clk_i"
 reset_n = ["!wb_rst_i"]
 pins = [
@@ -78,15 +115,11 @@ pins = [
   { pad = 31, out = "ev_count[1]" },
 ]
 
-# The core sits in one corner of the user area and drives pads up to a few
-# millimetres away. With no cells in the wrapper (the frame's default, as
-# upstream), those wires fail max slew, max capacitance and antenna gates
-# (targets runs 44640065735 / 44640071986). Repeaters in the wrapper were
-# tried and are off again: with standard-cell rails, tap cells and
-# placement-time repair (runs 44647052370, 44649518757, Serial) antenna and
-# fanout went to 0 and max capacitance to 1-2 nets, but Magic DRC reported
-# 8789 errors (nwell.1, nwell.4, LU.3, nwell.2a: taps not metal-connected)
-# and LVS 2944, while OpenROAD's power check found every shape connected.
-# That disagreement is not yet understood, and a layout that fails DRC and
-# LVS is worse than one that fails electrical gates, so the wrapper keeps
-# the frame default until it is.
+# The wrapper stays wiring only, as upstream: the core now fills the user
+# area with its pins facing the frame pins ([floorplan]), so each wrapper
+# wire is about the 40 um margin. With a 250 um core in one corner every
+# pad wire failed max slew and capacitance in the wrapper (v29 runs
+# 50621319678 and 50651592967). Repeaters in the wrapper were tried before
+# (runs 44647052370, 44649518757, Serial): Magic DRC reported 8789 errors
+# and LVS 2944 on the wrapper's rows, so the long wires are in the core
+# instead, where design repair buffers them.
