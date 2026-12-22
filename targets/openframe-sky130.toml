@@ -71,6 +71,13 @@ RUN_POST_GRT_DESIGN_REPAIR = 1
 # and so does timing repair: the routed Openframe core missed setup by
 # 0.125 ns flop to flop at max_ss without it (same run).
 RUN_POST_GRT_RESIZER_TIMING = 1
+# Design repair also cuts long wires every 300 um. Without it a buf_12
+# drove one or2 input over a long wire: detailed-routing antenna repair
+# put 11 diodes on that one pin, and the buffer driving it
+# ended at fanout 12 over the PDK's 10 (Caravel; Openframe had 4 such
+# nets; targets run 50919490290, exp-fan run 50927950875).
+DESIGN_REPAIR_MAX_WIRE_LENGTH = 300
+GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH = 300
 
 [carrier]
 frame = "openframe"
