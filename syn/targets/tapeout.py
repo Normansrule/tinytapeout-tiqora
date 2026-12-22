@@ -56,6 +56,11 @@ The rules `check` enforces (each one has a mutant in `mutants`):
       row bands and logic box inside the core, its pin order names exactly
       the core's signal pins, and each pin sits opposite its frame pin, no
       further along the edge than the gap between core and die edge
+  T13 a target's [lockstep] table (the bench and G7 for a feature build):
+      only known keys; every feature define the target synthesises with
+      ([design] defines) is also a bench define, so the reference RTL has
+      the feature too; its extra RTL exists; its programs are built by
+      test/Makefile prog; its netlist mutants are net-stuck:NET[i]
 """
 from __future__ import annotations
 
@@ -720,7 +725,19 @@ def ll_common(world: dict, t: dict, design: str, die: list, files: list[str]) ->
     cfg.update(pdk.get("librelane", {}))   # PDK settings LibreLane lacks
     cfg.update(inherited_tt(world, t))
     cfg.update(t.get("librelane", {}))
+    add_design_defines(cfg, t)
     return cfg
+
+
+def add_design_defines(cfg: dict, t: dict) -> None:
+    """A target's own feature defines ([design] defines, e.g. TIQORA_MODES)
+    go after the VERILOG_DEFINES it inherits or sets, so a target can add a
+    feature to the Tiny Tapeout build's defines without copying them."""
+    extra = t.get("design", {}).get("defines", [])
+    if extra:
+        v = cfg.get("VERILOG_DEFINES")
+        have = list(v) if isinstance(v, list) else ([] if v is None else [v])
+        cfg["VERILOG_DEFINES"] = have + [d for d in extra if d not in have]
 
 
 def target_steps(world: dict, t: dict) -> dict:
@@ -1262,7 +1279,41 @@ def check(world: dict, verbose=False) -> list[str]:
             if fpins[pin][0] != side or abs(pos - want) > gap[side]:
                 e("T12", f"{name}: core pin {pin} at {side} {pos:.2f} is not opposite frame pin "
                          f"{fpins[pin][0]} {fpins[pin][1]:.2f} (gap {gap[side]:g} um)")
+
+    # T13
+    mk = read_file(world, "test/Makefile") or ""
+    mprog = re.search(r"^prog:[^\n]*\n((?:\t[^\n]*\n)+)", mk, re.M)
+    built = set(re.findall(r"\b([\w.-]+\.hex)\b", mprog.group(1))) if mprog else set()
+    if mprog and re.search(r"mkmodes\.py", mprog.group(1)):
+        built.add("modes.hex")        # mkmodes.py writes test/modes.hex itself
+    for name, t in world["targets"].items():
+        ls = t.get("lockstep")
+        feats = t.get("design", {}).get("defines", [])
+        if ls is None:
+            if feats:
+                e("T13", f"{name}: design.defines {feats} but no [lockstep] table: the reference would lack them")
+            continue
+        for k in ls:
+            if k not in LOCKSTEP_KEYS:
+                e("T13", f"{name}: lockstep.{k} is not one of {', '.join(LOCKSTEP_KEYS)}")
+        for d in feats:
+            if d not in ls.get("defines", []):
+                e("T13", f"{name}: design define {d} is not in lockstep.defines: the reference RTL would be built without it")
+        for f in ls.get("rtl", []):
+            if read_file(world, f) is None:
+                e("T13", f"{name}: lockstep.rtl {f} does not exist")
+        for prg in ls.get("programs", []):
+            if prg not in built:
+                e("T13", f"{name}: lockstep program {prg} is not built by test/Makefile prog")
+        for m in ls.get("netlist_mutants", []):
+            if not re.fullmatch(r"net-stuck:[A-Za-z_][\w.$]*\[\d+\]", m):
+                e("T13", f"{name}: netlist mutant {m!r} is not net-stuck:NET[i]")
     return errs
+
+
+# A target's [lockstep] table (rule T13): how its lockstep bench and G7 differ
+# from the default (the plain bench, the three programs).
+LOCKSTEP_KEYS = ("defines", "rtl", "programs", "netlist_mutants", "harden_mutants")
 
 
 def generated_names(world: dict) -> set[str]:
@@ -1470,6 +1521,20 @@ def mutants(world: dict) -> int:
             w["files"][relp] = "\n".join(lines[:i] + ["$1"] + lines[i + 1:])
             w["_skip_t5"] = True
         mut("T12 pin order file misses a core pin", "T12", t10_drop)
+    lsk = [t for t in macros + carriers if t.get("lockstep")]
+    if lsk:
+        k0s = lsk[0]["_stem"]
+        mut("T13 unknown lockstep key", "T13", edit_target(k0s, lambda t: t["lockstep"].__setitem__("programz", [])))
+        mut("T13 lockstep program nobody builds", "T13", edit_target(k0s, lambda t: t["lockstep"].setdefault("programs", []).append("nobody.hex")))
+        mut("T13 lockstep RTL file missing", "T13", edit_target(k0s, lambda t: t["lockstep"].setdefault("rtl", []).append("src/accel/no_such_unit.sv")))
+        mut("T13 malformed netlist mutant", "T13", edit_target(k0s, lambda t: t["lockstep"].setdefault("netlist_mutants", []).append("net-stuck:whole_bus")))
+    fdk = [t for t in macros + carriers if t.get("design", {}).get("defines")]
+    if fdk:
+        f0 = fdk[0]["_stem"]
+        d0 = fdk[0]["design"]["defines"][0]
+        mut("T13 feature define missing from the bench (reference without the feature)", "T13",
+            edit_target(f0, lambda t: t["lockstep"].__setitem__("defines", [d for d in t["lockstep"].get("defines", []) if d != d0])))
+        mut("T13 feature build with no lockstep table", "T13", edit_target(f0, lambda t: t.pop("lockstep")))
     mut("T8 cells overflow the die", "T8", lambda w: w["results"].__setitem__(m0, {"synth": {"area_um2": 10.0 * w["targets"][m0]["floorplan"]["die_um"][0] * w["targets"][m0]["floorplan"]["die_um"][1]}}))
 
     killed = 0
@@ -1520,7 +1585,7 @@ def rtl_mutants(world: dict) -> int:
     bench = spec["bench"]
     cases = []
     for m in spec.get("mutant", []):
-        cases.append((f"{m['file']}: {m['why']}", m["file"], m["find"], m["replace"]))
+        cases.append((f"{m['file']}: {m['why']}", m["file"], m["find"], m["replace"], m.get("bench", bench)))
     for t in world["targets"].values():
         if t.get("kind") != "carrier":
             continue
@@ -1533,18 +1598,19 @@ def rtl_mutants(world: dict) -> int:
         a["out"], b["out"] = b["out"], a["out"]
         rel = core_rtl_path(t)
         cases.append((f"{rel}: pads {a['pad']} and {b['pad']} swapped in the pin map",
-                      rel, None, gen_core_rtl(w, tt)))
+                      rel, None, gen_core_rtl(w, tt), bench))
 
-    def run_bench():
-        r = subprocess.run(bench, cwd=ROOT, capture_output=True, text=True)
+    def run_bench(cmd):
+        r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
         return r.returncode, r.stdout + r.stderr
 
-    rc, out = run_bench()
-    if rc:
-        print("the bench fails before mutation:\n" + out[-2000:])
-        return 1
+    for cmd in sorted({tuple(c[4]) for c in cases} | {tuple(bench)}):
+        rc, out = run_bench(list(cmd))
+        if rc:
+            print(f"the bench {' '.join(cmd)} fails before mutation:\n" + out[-2000:])
+            return 1
     killed = 0
-    for why, rel, find, repl in cases:
+    for why, rel, find, repl, cmd in cases:
         p = ROOT / rel
         orig = p.read_text()
         if find is None:
@@ -1556,7 +1622,7 @@ def rtl_mutants(world: dict) -> int:
             new = orig.replace(find, repl)
         try:
             p.write_text(new)
-            rc, out = run_bench()
+            rc, out = run_bench(cmd)
         finally:
             p.write_text(orig)
         ok = rc != 0
@@ -1668,6 +1734,7 @@ def merged_librelane(world: dict, t: dict) -> dict:
     cfg.update(world["pdks"][t["pdk"]].get("librelane", {}))
     cfg.update(inherited_tt(world, t))
     cfg.update(t.get("librelane", {}))
+    add_design_defines(cfg, t)
     return cfg
 
 
@@ -1694,9 +1761,25 @@ def gl_bench_defines(world: dict, t: dict) -> list[str]:
     """Which copies of the chip the lockstep bench builds: the Tiny Tapeout
     RTL always, plus the one this netlist belongs to."""
     if t["kind"] == "macro":
-        return ["TB_NO_CAR", "TB_NO_OPF"]
-    frame = t["carrier"]["frame"]
-    return ["TB_NO_OPF"] if frame.startswith("caravel") else ["TB_NO_CAR"]
+        own = ["TB_NO_CAR", "TB_NO_OPF"]
+    else:
+        frame = t["carrier"]["frame"]
+        own = ["TB_NO_OPF"] if frame.startswith("caravel") else ["TB_NO_CAR"]
+    return own + list(t.get("lockstep", {}).get("defines", []))
+
+
+def gl_bench_vars(t: dict) -> list[str]:
+    """make variables a target's [lockstep] table sets for the bench: extra
+    RTL (GL_RTL, e.g. the modes units the reference needs) and the programs
+    (GL_PROGS). A target without the table passes none, so the bench runs
+    its own defaults."""
+    ls = t.get("lockstep", {})
+    out = []
+    if ls.get("rtl"):
+        out.append("GL_RTL=" + " ".join(f"../{f}" for f in ls["rtl"]))
+    if ls.get("programs"):
+        out.append("GL_PROGS=" + " ".join(ls["programs"]))
+    return out
 
 
 def pdk_dir(pdk_root: Path, name: str) -> Path:
@@ -1735,7 +1818,8 @@ def run_glsim(world: dict, t: dict, pdk_root: Path, netlist: Path, mutate: str =
     nl = netlist
     if mutate:
         nl = build_dir(t) / f"netlist_mut_{mutate}.v"
-        nl.write_text(gl_mutate(netlist.read_text(), mutate, t))
+        outs = xt_cell_outputs(models) if mutate.startswith("net-stuck:") else None
+        nl.write_text(gl_mutate(netlist.read_text(), mutate, t, outs))
     defs = [f"-D{d}" for d in pdk.get("gl_defines", []) + gl_bench_defines(world, t)]
     extra = []
     scope = gl_scope(world, t) if xtrace else ""
@@ -1752,7 +1836,7 @@ def run_glsim(world: dict, t: dict, pdk_root: Path, netlist: Path, mutate: str =
            f"GL_NL={nl.resolve()}",
            "GL_MODELS=" + " ".join(str(m.resolve()) for m in models + extra),
            "GL_DEFS=" + " ".join(defs),
-           f"GL_EXCLUDE=../{gl_replaced_rtl(t)}"]
+           f"GL_EXCLUDE=../{gl_replaced_rtl(t)}"] + gl_bench_vars(t)
     print("$ " + " ".join(cmd), flush=True)
     rc = subprocess.run(cmd, cwd=ROOT).returncode
     if scope and rc and vcd.exists():
@@ -2068,11 +2152,44 @@ def gl_drive_delayed(model: Path, bd: Path) -> Path:
     return out
 
 
-def gl_mutate(text: str, how: str, t: dict) -> str:
+def gl_mutate(text: str, how: str, t: dict, outs: dict | None = None) -> str:
     """Break a netlist on purpose; the gate-level bench must then fail.
     inv-to-buf  every inverter cell becomes the PDK's buffer of the same
                 drive (the cells keep their pin names: A in, Y or X out)
-    port-stuck  the first output bit of the top is tied to 0"""
+    port-stuck  the first output bit of the top is tied to 0
+    net-stuck:NET[i]  every cell input and assign that reads the internal
+                net bit NET[i] (a flattened hierarchical name, as Yosys
+                keeps it for a register) reads 0 instead; its driver is left
+                driving nothing. outs: cell -> output pins (xt_cell_outputs),
+                so the driver's own pin is told from the loads."""
+    if how.startswith("net-stuck:"):
+        mb = re.fullmatch(r"([A-Za-z_][\w.$]*)\[(\d+)\]", how[len("net-stuck:"):])
+        if not mb:
+            raise SystemExit(f"{how}: name one bit, NET[i]")
+        net = r"\\" + re.escape(mb.group(1)) + r"\s*\[" + mb.group(2) + r"\]\s*"
+        outs = outs or {}
+        n_load = n_drv = 0
+        res = []
+        for inst in re.split(r"(?<=;)", text):
+            m = re.match(r"\s*(\\?\S+)\s", inst)
+            cell = m.group(1) if m else ""
+            if re.match(r"\s*assign\b", inst):
+                new, k = re.subn(r"(=\s*)" + net + r"(?=;)", r"\g<1>1'b0", inst)
+                n_load += k
+                res.append(new)
+                continue
+
+            def pin(mm):
+                nonlocal n_load, n_drv
+                if mm.group(1) in outs.get(cell, ()):
+                    n_drv += 1
+                    return mm.group(0)
+                n_load += 1
+                return f".{mm.group(1)}(1'b0)"
+            res.append(re.sub(r"\.(\w+)\(\s*" + net + r"\)", pin, inst))
+        if n_drv != 1 or n_load == 0:
+            raise SystemExit(f"{how}: found {n_drv} drivers and {n_load} loads of that net in the netlist")
+        return "".join(res)
     if how == "inv-to-buf":
         n = 0
         # sky130 inv_N (A,Y) -> buf_N (A,X); gf180 invz is tri-state, skip it;
@@ -2119,6 +2236,36 @@ def gl_mutate(text: str, how: str, t: dict) -> str:
                         for i in range(1, 9))
         return re.sub(r"(\n\s*endmodule)", "\n" + chain.rstrip("\n") + r"\1", cut, count=1)
     raise SystemExit(f"unknown netlist mutant {how}")
+
+
+def gl_target_mutants(t: dict) -> tuple:
+    """GL_MUTANTS, then the target's own ([lockstep] netlist_mutants, e.g.
+    a mode register bit stuck), each of which must fail the bench."""
+    return GL_MUTANTS + tuple(t.get("lockstep", {}).get("netlist_mutants", []))
+
+
+def gl_mutant_suite(world: dict, t: dict, pdk_root: Path, nl: Path) -> bool:
+    """glsim --mutants: every netlist mutant must fail the bench and every
+    GL_SAME variant must pass it. A mutant that cannot be applied (its net
+    is not in the netlist) counts as not caught."""
+    muts = gl_target_mutants(t)
+    caught = 0
+    for m in muts:
+        try:
+            r = run_glsim(world, t, pdk_root, nl, mutate=m)
+        except SystemExit as ex:
+            print(f"  netlist mutant {m}: NOT APPLIED ({ex})")
+            continue
+        caught += r != 0
+        print(f"  netlist mutant {m}: {'caught' if r else 'SURVIVED'}", flush=True)
+    print(f"glsim mutants: {caught}/{len(muts)} caught")
+    same = 0
+    for m in GL_SAME:
+        r = run_glsim(world, t, pdk_root, nl, mutate=m)
+        same += r == 0
+        print(f"  netlist variant {m}: {'same result' if r == 0 else 'CHANGED THE RESULT'}", flush=True)
+    print(f"glsim variants: {same}/{len(GL_SAME)} unchanged")
+    return caught == len(muts) and same == len(GL_SAME)
 
 
 def gl_clock_net(t: dict) -> str:
@@ -2570,6 +2717,12 @@ def harden(world: dict, t: dict, extra: list[str]) -> int:
             pdk_root = Path(os.environ.get("PDK_ROOT", Path.home() / ".ciel"))
             g = run_glsim(world, t, pdk_root, nl / f"{top}.nl.v", xtrace=True) if (nl / f"{top}.nl.v").exists() else 2
             print(f"G7    gate-level lockstep on final/nl/{top}.nl.v ({t['pdk']} cell models): {'PASS' if g == 0 else 'FAIL'}")
+            if g == 0 and t.get("lockstep", {}).get("harden_mutants"):
+                # the target asks for its netlist mutants on the routed
+                # netlist too: G7 holds only if every one is caught
+                ok_m = gl_mutant_suite(world, t, pdk_root, nl / f"{top}.nl.v")
+                print(f"G7    netlist mutants and variants on final/nl/{top}.nl.v: {'PASS' if ok_m else 'FAIL'}")
+                g = 0 if ok_m else 1
             verdicts[stage] += f", G7 {'PASS' if g == 0 else 'FAIL'}"
             ok_all &= g == 0
     print("verdict: " + ", ".join(f"{k} {v}" for k, v in verdicts.items()))
@@ -2624,7 +2777,7 @@ def main(argv=None) -> int:
         for x in errs:
             print("FAIL  " + x)
         n = len(world["targets"])
-        print(f"tapeout check: {n} targets, rules T1-T12, {len(errs)} problems")
+        print(f"tapeout check: {n} targets, rules T1-T13, {len(errs)} problems")
         return 1 if errs else 0
     if a.cmd in ("generate", "report"):
         for rel, text in generated_files(world).items():
@@ -2677,19 +2830,7 @@ def main(argv=None) -> int:
         print(f"glsim {t['_stem']} on {nl.name}: {'PASS' if rc == 0 else 'FAIL'}")
         if rc or not a.mutants:
             return rc
-        caught = 0
-        for m in GL_MUTANTS:
-            r = run_glsim(world, t, Path(a.pdk_root), nl, mutate=m)
-            caught += r != 0
-            print(f"  netlist mutant {m}: {'caught' if r else 'SURVIVED'}")
-        print(f"glsim mutants: {caught}/{len(GL_MUTANTS)} caught")
-        same = 0
-        for m in GL_SAME:
-            r = run_glsim(world, t, Path(a.pdk_root), nl, mutate=m)
-            same += r == 0
-            print(f"  netlist variant {m}: {'same result' if r == 0 else 'CHANGED THE RESULT'}")
-        print(f"glsim variants: {same}/{len(GL_SAME)} unchanged")
-        return 0 if caught == len(GL_MUTANTS) and same == len(GL_SAME) else 1
+        return 0 if gl_mutant_suite(world, t, Path(a.pdk_root), nl) else 1
     if a.cmd == "signoff":
         metrics = json.loads(Path(a.metrics).read_text())
         return 0 if print_gates(gates(world, t, metrics, a.stage)) else 1
