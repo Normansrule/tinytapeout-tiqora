@@ -199,7 +199,5 @@
     "DPL_CELL_PADDING": 2,
     "PL_MAX_DISPLACEMENT_Y": 400,
     "CTS_CLK_MAX_WIRE_LENGTH": 400,
-    "DIODE_ON_PORTS": "in",
-    "PNR_SDC_FILE": "dir::pnr.sdc",
-    "SIGNOFF_SDC_FILE": "dir::signoff.sdc"
+    "DIODE_ON_PORTS": "in"
 }
