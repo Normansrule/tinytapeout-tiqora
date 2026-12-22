@@ -47,7 +47,7 @@ syn/targets/                         the shared tool and PDK / frame facts
 
 ```bash
 python3 syn/targets/tapeout.py list          # the targets
-python3 syn/targets/tapeout.py check         # rules T1-T9 below
+python3 syn/targets/tapeout.py check         # rules T1-T12 below
 python3 syn/targets/tapeout.py generate      # after editing a targets/*.toml
 make -C test targets                         # check + lint + lockstep bench + all mutants
 
@@ -62,6 +62,8 @@ python3 syn/targets/tapeout.py signoff sky130-macro targets/sky130-macro/runs/co
 
 # gate-level lockstep (G7) on any netlist, with the PDK's own cell models:
 python3 syn/targets/tapeout.py glsim sky130-macro --pdk-root ~/pdk --netlist <netlist.v> --mutants
+# the same, and on a mismatch walk the first X on an output back to its source:
+python3 syn/targets/tapeout.py glsim sky130-macro --pdk-root ~/pdk --netlist <netlist.v> --xtrace
 ```
 
 `--pdk-root` is the directory that holds `sky130A/`, `gf180mcuD/` or
@@ -91,7 +93,27 @@ python3 syn/targets/tapeout.py glsim sky130-macro --pdk-root ~/pdk --netlist <ne
   (`inherit_tt`) exists in `src/config.json`, is a LibreLane variable and is
   not also set in the target's own `[librelane]` table. The tile's slew,
   RC and repair settings are measured fixes; inheriting them by name keeps
-  every sky130 target on the same numbers.
+  every sky130 target on the same numbers. `inherit_tt` may also name
+  `meta.substituting_steps`, the tile's extra flow steps (a second post-route
+  design repair), which then may not be set by the target as well.
+- **T10** a target's `substituting_steps` (its own `[substituting_steps]`
+  table, or inherited) name steps of LibreLane 3.0.14's Classic flow, so
+  the run inserts the step the file means instead of failing to start.
+- **T11** a macro's `[pnr_limits]` (max transition, max capacitance) are
+  only tighter than the PDK's limits, and no SDC file is set by hand. The
+  tool generates `pnr.sdc` (LibreLane's `base.sdc`, then the tighter limits)
+  for place and route and `signoff.sdc` (`base.sdc` alone) for signoff.
+  Signoff has to be pinned: with only `PNR_SDC_FILE` set, LibreLane's signoff
+  STA read the place-and-route SDC as well (measured, run 50752563250: the
+  signoff limit became 2.0 ns), and the gates would count against a limit
+  the target chose rather than the PDK's.
+- **T12** a carrier core that faces its frame: the core lies inside the
+  frame die, its row bands and logic box inside the core, its
+  `pin_order.cfg` names exactly the core's signal pins, and every pin, at
+  the place LibreLane's IO placer gives it (worked out from the file and
+  the PDK's tracks in `pdks.toml` `io_pins`), sits on the same side as its
+  frame pin and no further along the edge than the gap between core and
+  die edge.
 
 `make -C test targets` also runs `test/tb_targets.sv`: the plain macro, the
 generated Caravel top and the generated Openframe top run in lockstep with
@@ -102,7 +124,7 @@ enable is compared on every clock from reset on. It also checks pad rules:
 input pads never drive, an Openframe pad that drives is in a driving mode.
 
 Each check has mutants (`tapeout.py mutants`, `tapeout.py rtl-mutants`):
-25 broken target descriptions, 490 broken or missing signoff metrics and 8
+37 broken target descriptions, 490 broken or missing signoff metrics and 8
 broken RTL lines or pin maps, each of which must make the check fail.
 
 ## Signoff gates
@@ -126,6 +148,15 @@ must fail both. Two simulator facts it handles: sky130 and gf180 models
 need `FUNCTIONAL` and a unit delay, and the IHP models feed their flops only
 from `$setuphold` delayed copies that Icarus never drives, so a copy of the
 model drives each `delayed_X` from `X` (`gl_drive_delayed` in `pdks.toml`).
+`glsim --mutants` also checks one netlist change that must not matter: every
+use of the clock goes through eight more zero-delay buffers (`clock-tree`),
+as clock-tree synthesis adds, so a flip-flop sees the edge a few delta
+cycles later; the bench must give the same result. It can, because the bench
+leaves reset and starts the host on a falling edge, away from the race.
+When G7 fails, `harden` (and `glsim --xtrace`) dumps the netlist instance
+until the first mismatch and walks the first X on an output pin back to its
+source: a flip-flop never loaded since time 0, a cell whose output went X
+with every input known, a constant X or a top input. Diagnostics only.
 
 The `harden` job in `.github/workflows/targets.yaml` runs LibreLane for each
 target and then these gates; the job fails when a gate fails, and its log ends
@@ -160,6 +191,33 @@ with the whole metrics file and the gate table.
   signal pins; the wrapper stage reads a copy with those 14 pins marked
   as power or ground and nothing else changed (`template_power_pins` in
   `syn/targets/frames.toml`), as the Caravel template already marks them.
+  That copy also lengthens every pin shape 0.5 um into the die
+  (`template_pin_extend_um`): upstream's pins reach 0.28 um in, short of a
+  routing track on the left and bottom edges, and detailed routing stopped
+  with 22 pins it could not reach (DRT-1231).
+- **Carrier floorplan (Caravel and Openframe).** The core fills the frame
+  but for a margin (Caravel 40 um, Openframe 100 um, inside its power ring),
+  with each core pin opposite the frame pin it is wired to
+  (`pin_order.cfg`, generated from the frame template's pin positions in
+  `frames.json`). The wrapper is wiring only, so its wires are now the
+  margin, not millimetres: with a 380 um core in one corner, every pad wire
+  in the cell-less wrapper failed max slew and capacitance (about 1 mm of
+  sky130 met3 is already 0.2 pF), and repeaters cannot go where there are
+  no powered rows. The long pad wires are inside the core, where design
+  repair buffers them. Rows exist only in 30 um bands every 400 um and a
+  logic box in the middle (`row_bands_um`, `logic_box_um`,
+  `FP_OBSTRUCTIONS`), so the core is not millimetres of fill cells; every
+  band runs the full width, so each row crosses the core's power stripes.
+  Global placement may use only the logic box (`PL_SOFT_OBSTRUCTIONS` on
+  the rest): left free, it spread the logic over the whole die towards the
+  pins and the core's own paths failed setup by tens of nanoseconds.
+  Repair buffers, tie cells and the clock tree still go into the bands.
+  With most of the die blocked, global placement diverged at its default
+  step bound and left a fifth of the cells overlapping, which detailed
+  routing could not untangle; a smaller bound (`PL_MAX_PHI_COEFFICIENT`
+  1.02) converges. The cells wired to one side's pins still gather at that
+  side of the box, so the box is filled to 20% only and each cell is
+  padded by two sites on either side in global placement.
 - **gf180** changes nothing in the RTL: the core has no technology cells.
 - **IHP SG13G2** changes nothing in the RTL either. Its cell rows are
   3.78 um tall against sky130's 2.72, so the same logic is about twice the

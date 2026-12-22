@@ -1,6 +1,6 @@
 {
-  "verdict": "FAIL: core 46/55 (slew); wrapper stopped in detailed routing, 22 left-edge pad pins without an access point (DRT-1231) — run 44651901727",
+  "verdict": "PASS: core 55/55, G7 PASS, wrapper 52/52 (worst setup +0.708 ns max_ss; worst hold +0.058 ns min_ff; router, Magic and KLayout DRC, LVS, antenna 0) — run 50932326587",
   "measured": "LibreLane 3.0.14 --dockerized, tapeout.py signoff, GitHub targets workflow",
-  "run": "https://github.com/Normansrule/tinytapeout-tiqora/actions/runs/44651901727",
-  "commit": "64b047b"
+  "run": "https://github.com/Normansrule/tinytapeout-tiqora/actions/runs/50932326587",
+  "commit": "bed4c35"
 }

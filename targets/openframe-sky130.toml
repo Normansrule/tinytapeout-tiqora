@@ -24,9 +24,31 @@ clock_period_ns = 20.0
 io_delay_pct = 20
 
 [floorplan]
-die_um = [270, 270]
-density_pct = 60
+# The core fills the frame inside its power ring (die 3166.63 x 4766.63,
+# ring 36-78 um from each edge): 100 um margin, each pin opposite the frame
+# pin it is wired to, so the wrapper's wires are each about 100 um and the
+# long pad wires, with their repeaters, are inside the core. Standard-cell
+# rows only in 30 um bands every 400 um and in an 800 um logic box in the
+# middle (tapeout.py row_obstructions), so the core is not a sea of fill;
+# global placement may use only the box. Box and density are measured:
+# global routing overflowed inside a 440 um box (295, Tiqora targets run
+# 50762845085) and in a 450 um box at density 60 (22245, Serial exp-grt run
+# 50770524775); an 800 um box at density 30 (Tiqora Caravel and Openframe)
+# or 35 (Serial Caravel) had 0 (exp-grt runs 50782972550, 50782977241).
+# This core overflowed in an 800 um box at density 35 (2015 boxes, exp-grt
+# run 50799296140; 14870 overflow in targets run 50785028252) and 30 (1223)
+# and in a 1000 um box at 30 (616, exp-grt run 50803578741); at 800 um and
+# 25 it routes with 0 overflow and 0.70 m of wire (same run).
+# Detailed routing still met clumps at the box side facing most pins; at
+# density 20 with placement padding the Tiqora Openframe core had 43
+# violations after three iterations, against 585 at density 30 without
+# padding (exp-drt run 50887897092).
+die_um = [2966, 4566]
+density_pct = 20
 max_util_pct = 45
+row_bands_um = [400, 30]
+logic_box_um = [1083, 1883, 1883, 2683]
+pin_pitch_um = 2.7
 
 [signoff]
 setup_min_ns = 0.0
@@ -34,16 +56,35 @@ hold_min_ns = 0.0
 max_util_pct = 70
 
 [librelane]
+# Global routing holds back 15% of the tracks, not LibreLane's 30%: at 30%
+# the Caravel core's box ended with 1 overflow and the flow stopped
+# (GRT-0116, targets run 50785028252); at 15% the same floorplan had 0
+# (exp-grt run 50782977241). Tiqora's carriers use the same value.
+GRT_ADJUSTMENT = 0.15
 CTS_SINK_CLUSTERING_SIZE = 10
 RT_MAX_LAYER = "met4"
 PDN_MULTILAYER = 0
+# Design repair runs again after global routing, as in Tiqora's carriers:
+# with repair after placement only, the routed Caravel core failed max slew
+# on 73 pins at ss (fanout nets, up to 1.27 ns; targets run 50891695031).
+RUN_POST_GRT_DESIGN_REPAIR = 1
+# and so does timing repair: the routed Openframe core missed setup by
+# 0.125 ns flop to flop at max_ss without it (same run).
+RUN_POST_GRT_RESIZER_TIMING = 1
+# Design repair also cuts long wires every 300 um. Without it a buf_12
+# drove one or2 input over a long wire: detailed-routing antenna repair
+# put 11 diodes on that one pin, and the buffer driving it
+# ended at fanout 12 over the PDK's 10 (Caravel; Openframe had 4 such
+# nets; targets run 50919490290, exp-fan run 50927950875).
+DESIGN_REPAIR_MAX_WIRE_LENGTH = 300
+GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH = 300
 
 [carrier]
 frame = "openframe"
 macro = "tiqora_serial_macro"
 core = "tiqora_serial_openframe_core"
 instance = "tiqora"
-location_um = [550, 1990]       # where the openframe example places its SoC (macro.cfg)
+location_um = [100, 100]        # 100 um from each die edge, inside the power ring
 clock = "pad 38"
 reset_n = ["resetb_l", "porb_l"]
 pins = [
