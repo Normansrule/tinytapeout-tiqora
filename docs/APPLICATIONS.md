@@ -23,7 +23,7 @@ What it is not good at: anything that must react to an event faster than a seria
 None of this is measured; it is what the architecture implies.
 
 - **Finer timestamps.** Resolution is one clock period; a faster clock gives finer stamps
-  (5 ns at 200 MHz, arithmetic only). On sky130 the slowest corner has 4.68 ns of slack at
+  (5 ns at 200 MHz, arithmetic only). On sky130 the slowest corner has 5.95 ns of slack at
   50 MHz (measured), and the Tiny Tapeout pads cap the clock at 66 MHz.
 - **A drop-in timing block for a system-on-chip.** The shared timing unit (`src/sync/`, byte
   identical to Tiqora's) is already CPU-independent: on a larger chip its register interface

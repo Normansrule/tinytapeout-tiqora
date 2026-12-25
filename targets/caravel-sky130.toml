@@ -18,7 +18,7 @@ pdk = "sky130A"
 # sky130 buffers (TP_SKY130_DRIVE), the wire-capacitance calibration
 # (LAYERS_RC), the repair margins and the excluded cells. Without them the
 # slow corner fails max slew (targets round 2, 2026-11-20).
-inherit_tt = ["VERILOG_DEFINES", "LAYERS_RC", "GRT_DESIGN_REPAIR_MAX_SLEW_PCT", "GRT_DESIGN_REPAIR_MAX_CAP_PCT", "SYNTH_EXCLUDED_CELL_FILE", "PNR_EXCLUDED_CELL_FILE", "GRT_RESIZER_HOLD_SLACK_MARGIN"]
+inherit_tt = ["VERILOG_DEFINES", "LAYERS_RC", "GRT_DESIGN_REPAIR_MAX_SLEW_PCT", "GRT_DESIGN_REPAIR_MAX_CAP_PCT", "SYNTH_EXCLUDED_CELL_FILE", "PNR_EXCLUDED_CELL_FILE", "GRT_RESIZER_HOLD_SLACK_MARGIN", "PL_RESIZER_SETUP_SLACK_MARGIN", "GRT_RESIZER_SETUP_SLACK_MARGIN"]
 
 [design]
 files = ["src/targets/tiqora_serial_macro.sv"]

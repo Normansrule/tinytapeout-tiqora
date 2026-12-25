@@ -13,7 +13,7 @@
    "image_alt": "Tiqora-Serial's routed layout: every metal wire of the chip, from the GDS run",
    "stats": [
     {"big": "1x2", "hue": "pins", "progress": "Tiny Tapeout GDS and pre-flight / place and route at 1x2", "text": "tiles; DRC, LVS and antenna clean"},
-    {"big": "+4.68 ns", "hue": "timing", "progress": "sky130 timing / signoff timing after routing", "text": "setup slack at the slowest corner, after routing"},
+    {"big": "+5.95 ns", "hue": "timing", "progress": "sky130 timing / signoff timing after routing", "text": "setup slack at the slowest corner, after routing"},
     {"big": "62", "hue": "compute", "progress": "FPGA simulation / RTL suites on the serial host port", "text": "checks at the pins, plus the cocotb tests"},
     {"big": "123.89 MHz", "hue": "interface", "progress": "Basys 3 board / bitstream from the open flow", "text": "nextpnr limit of the Basys 3 open-flow bitstream"}
    ]
