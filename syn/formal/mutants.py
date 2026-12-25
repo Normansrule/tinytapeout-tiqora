@@ -10,6 +10,7 @@ muts = [
  ("unsigned compare (wrap bug)", "sync_compare.sv", "assign reached = ($signed(now - deadline_m1[i]) >= 0);", "assign reached = (now >= deadline_m1[i]);"),
  ("never disarms", "sync_compare.sv", "end else if (armed[i] && reached) begin\n                    armed[i]       <= 1'b0;", "end else if (armed[i] && reached) begin\n                    armed[i]       <= 1'b1;"),
  ("pulse one tick short", "sync_compare.sv", "if (fire)                        pulse_cnt[i] <= pw;", "if (fire)                        pulse_cnt[i] <= pw - 1'b1;"),
+ ("trigger pin one tick long", "sync_compare.sv", "trig[i] <= fire ? (pw != '0) : (pulse_cnt[i][PWW-1:1] != '0);", "trig[i] <= fire ? (pw != '0) : (pulse_cnt[i] != '0);"),
  ("fires while disarmed", "sync_compare.sv", "assign fire = (armed[i] && reached) ||", "assign fire = (reached) ||"),
  ("TADJ swallows the tick", "sync_timebase.sv", "{1'b0, adj_in[15:0]} + 17'd1;", "{1'b0, adj_in[15:0]};"),
  ("free run counts by 2", "sync_timebase.sv", "else          step = frac_co ? 32'd2 : 32'd1;", "else          step = frac_co ? 32'd2 : 32'd2;"),

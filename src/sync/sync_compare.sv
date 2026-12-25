@@ -102,16 +102,24 @@ module sync_compare #(
 
         assign fire = (armed[i] && reached) || (pulse_we && pulse_mask[i]);
 
+        // trig is (pulse_cnt != 0), kept in its own flip-flop so the pin is
+        // driven straight from a register: the zero test of the counter used
+        // to sit between the counter and the output pin, the slowest path in
+        // the chip at the slow corner (an output path, which the Tiny Tapeout
+        // timing constraints give 4 ns less than a flip-flop to flip-flop
+        // one). The flip-flop takes the zero test of the counter's next
+        // value: pw when it fires, else nonzero while the counter is 2 or
+        // more. syn/compare_equiv.ys proves trig unchanged on every clock.
         always_ff @(posedge clk) begin
             if (rst) begin
                 pulse_cnt[i] <= '0;
+                trig[i]      <= 1'b0;
             end else begin
                 if (fire)                        pulse_cnt[i] <= pw;
                 else if (pulse_cnt[i] != '0)     pulse_cnt[i] <= pulse_cnt[i] - 1'b1;
+                trig[i] <= fire ? (pw != '0) : (pulse_cnt[i][PWW-1:1] != '0);
             end
         end
-
-        assign trig[i] = (pulse_cnt[i] != '0);
     end
     endgenerate
 

@@ -52,6 +52,9 @@
                     assert (!armed[i]);
                     assert (pulse_cnt[i] == $past(pw));
                 end
+                // the trigger pin is the counter's zero test, held in its
+                // own flip-flop (v35): never a tick out of step with it
+                assert (trig[i] == (pulse_cnt[i] != '0));
                 // P2
                 if (trig[i] && !$past(trig[i]))
                     assert ($past(armed[i] && g_cmp[i].reached) || $past(f_pulse));
