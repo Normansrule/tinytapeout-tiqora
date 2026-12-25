@@ -198,9 +198,9 @@
           ]
         },
         {
-          "text": "Highest clock with setup timing met at the slowest corner (max_ss_100C_1v60): about 65 MHz",
+          "text": "Highest clock with setup timing met at the slowest corner (max_ss_100C_1v60): about 71 MHz",
           "label": "estimate",
-          "basis": "20 ns period minus the +4.68 ns routed setup slack at max_ss_100C_1v60, GitHub run 41474835620 (branch timing-speed-2 3c58720, LibreLane 3.0.14), as the README Status row gives it"
+          "basis": "20 ns period minus the +5.951 ns routed setup slack at max_ss_100C_1v60, GitHub run 51706004613 (branch v34-timing 1511510, LibreLane 3.0.14), as the README Status row gives it"
         },
         {
           "text": "Frequency and duty cycle from the host: `tpctl.py freq` / `Tiqora.measure_wave()` reads both edges of one pin and computes period, high time and spread from the chip's timestamps. A 120,000-clock wave with 40,000 high (417 Hz, 33.3%) measured exactly through the pins in simulation; a 10,000-clock wave overruns the 2-event queue over 115,200-baud serial and is reported as `LostEdge`, not as a wrong frequency",
