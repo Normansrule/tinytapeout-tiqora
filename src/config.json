@@ -38,6 +38,10 @@
   "//": "The value is in nanoseconds, so 20ns == 50MHz.",
   "CLOCK_PERIOD": 20,
 
+  "//": "Setup slack margins (v34, 2026-12-25). The resizer repairs setup only up to this margin and then stops; with the LibreLane defaults Tiqora-Serial signed off at +2.087 ns at the slowest corner (max_ss, run 51105383717). Measured, all on 38a8f3f RTL: 3.0 / 2.0 +2.216 with 31 slew pins over 0.75 ns (6/7, run 51699741245), 5.0 / 4.0 +4.309 with 5 slew pins (6/7, run 51693766317), 8.0 / 6.0 +5.951 and 0 slew violations, 7/7, utilisation 84.6% -> 85.6% (run 51699745687).",
+  "PL_RESIZER_SETUP_SLACK_MARGIN": 8.0,
+  "GRT_RESIZER_SETUP_SLACK_MARGIN": 6.0,
+
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",
   "PL_RESIZER_HOLD_SLACK_MARGIN": 0.09,
   "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.1,
