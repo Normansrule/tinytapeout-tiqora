@@ -2,6 +2,26 @@
 
 **Tiny Tapeout 1 × 2 tiles · SkyWater sky130 · Apache 2.0 · maintained by [@Normansrule](https://github.com/Normansrule)**
 
+## Latest build
+
+**`main` is the build of 27 October 2026 (commit [168fc84](https://github.com/Normansrule/tinytapeout-tiqora/commit/168fc84)). It is not the newest.**
+Everything since then is in a stack of open pull requests, waiting for review. The newest build is
+branch **[`v34-timing`](https://github.com/Normansrule/tinytapeout-tiqora/tree/v34-timing)**
+([pull request #27](https://github.com/Normansrule/tinytapeout-tiqora/pull/27), commit
+[b108605](https://github.com/Normansrule/tinytapeout-tiqora/commit/b108605), 25 December 2026;
+[everything it adds to `main`](https://github.com/Normansrule/tinytapeout-tiqora/compare/main...v34-timing)).
+Every number in this table is for **Tiqora-Serial** (`tt_um_normansrule_tiqora_serial`, 1 × 2 tiles) only. The
+microcontroller, Tiqora, keeps its own numbers in [its own README](https://github.com/Normansrule/tiqora-skywater130#latest-build).
+
+| | `main` 168fc84 (27 Oct 2026) | latest: `v34-timing` b108605 (25 Dec 2026) |
+|---|---|---|
+| RTL self-checking tests | 62 checks, plus the recorded tour 13/13 (`make -C test sim`, [CI test run 40427835874](https://github.com/Normansrule/tinytapeout-tiqora/actions/runs/40427835874)) | 158 checks in 10 suites, 0 failures, plus 12/12 cocotb tests (`make -C test sim` re-run on b108605, 27 Dec 2026; [CI test run 51710031901](https://github.com/Normansrule/tinytapeout-tiqora/actions/runs/51710031901) passes) |
+| Formal proofs | none | 13 proofs, 39 of 39 RTL mutants and 6 of 6 wave-meter mutants caught (on that branch, [CI formal run 51710031894](https://github.com/Normansrule/tinytapeout-tiqora/actions/runs/51710031894)) |
+| Layout | 1 × 2 tiles: GDS (the layout file), Tiny Tapeout pre-flight and gate-level test pass ([gds run 40427835877](https://github.com/Normansrule/tinytapeout-tiqora/actions/runs/40427835877)) | 1 × 2 tiles: GDS, pre-flight, gate-level test and the 7-gate signoff audit pass ([gds run 51706004613](https://github.com/Normansrule/tinytapeout-tiqora/actions/runs/51706004613), commit 1511510; the one commit after it changes documentation only) |
+| Design rule check (DRC), layout versus schematic (LVS), antenna | 0, 0, 0 | 0, 0, 0 |
+| Setup slack at 50 MHz, slowest corner (max_ss_100C_1v60) | meets: +1.43 ns ([gds run 40624495043](https://github.com/Normansrule/tinytapeout-tiqora/actions/runs/40624495043), branch `real-numbers-main`, same RTL plus a lint waiver). A local LibreLane run of the same design said −1.30 ns; that disagreement was never resolved | **meets**: +5.95 ns, no setup, hold, slew, capacitance or fanout violation at any of the 9 corners; the logic would allow about 71 MHz there (estimate from the slack; the Tiny Tapeout pads cap the clock lower) |
+| Timing report | per-corner numbers in [Status](#status) below | **[docs/signoff/serial-tt-gds-51706004613.md](docs/signoff/serial-tt-gds-51706004613.md)**: all 9 corners, the audit verdicts and the worst path, copied from the run's log |
+
 ### [▶ Open the project website: normansrule.github.io/tinytapeout-tiqora](https://normansrule.github.io/tinytapeout-tiqora/)
 
 Everything in this repository, explained and explorable in your browser: watch a serial session, type your own command bytes, open the chip atlas and check the evidence behind every number. No install, works on a phone.
