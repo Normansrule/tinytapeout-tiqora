@@ -85,9 +85,35 @@ def sv_value(s):
     return int(s)
 
 
+def tile_text(text):
+    """The source as the Tiny Tapeout tile compiles it: no feature define is
+    set, so `ifdef blocks drop out and `ifndef / `else blocks stay. The
+    datasheet describes the tile; general-build-only constants (such as
+    TCTL_PER) are not part of it."""
+    out, stack = [], []          # stack of (taking, any_taken)
+    for line in text.splitlines(True):
+        t = line.strip()
+        m = re.match(r"`(ifdef|ifndef|elsif|else|endif)\b\s*(\w*)", t)
+        if m:
+            kw = m.group(1)
+            if kw in ("ifdef", "ifndef"):
+                take = (kw == "ifndef")
+                stack.append((take, take))
+            elif kw == "elsif":
+                stack[-1] = (False, stack[-1][1])     # no define is ever set
+            elif kw == "else":
+                stack[-1] = (not stack[-1][1], True)
+            else:
+                stack.pop()
+            continue
+        if all(tk for tk, _ in stack):
+            out.append(line)
+    return "".join(out)
+
+
 def pkg_consts(root, path, prefix):
     rows = []
-    for m in re.finditer(r"localparam\s+logic\s*\[[^\]]*\]\s*(" + prefix + r"\w*)\s*=\s*([^;]+);(?:[ \t]*//[ \t]*(.*))?", read(root, path)):
+    for m in re.finditer(r"localparam\s+logic\s*\[[^\]]*\]\s*(" + prefix + r"\w*)\s*=\s*([^;]+);(?:[ \t]*//[ \t]*(.*))?", tile_text(read(root, path))):
         rows.append((m.group(1), sv_value(m.group(2)), (m.group(3) or "").strip()))
     return rows
 

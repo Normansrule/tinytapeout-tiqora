@@ -533,7 +533,7 @@
    "file": "src/sync/sync_unit.sv",
    "handshake": "Register port: single-clock reg_req. The Xpulse instruction port is tied to zero in this build.",
    "latency": "Same clock for every register access.",
-   "line": 22,
+   "line": 30,
    "module": "sync_unit",
    "params": {
     "DEPTH": "2",
@@ -764,7 +764,7 @@
    "file": "src/sync/sync_compare.sv",
    "handshake": "arm_we with arm_time and arm_sel; pulse_we fires channels at once.",
    "latency": "The pin edge lands on the programmed tick.",
-   "line": 20,
+   "line": 33,
    "module": "sync_compare",
    "params": {
     "LATE": "0",
@@ -2473,10 +2473,10 @@
   "command": "python3 docs/tools/atlas.py",
   "sources": {
    "src/sync/sync_capture.sv": "2a14d3051ed4d0f9c8d4c6158cb148cfe515bceb8111fc9da123d9b3f984a907",
-   "src/sync/sync_compare.sv": "906e497a6cff74d1842d599d2db29bedd40fc5a971828a5b69ff29fc9a545055",
+   "src/sync/sync_compare.sv": "743809b04cf90468e518f5ffc46d95a6ddeae96e4aef945e947aa9640bec987d",
    "src/sync/sync_event_fifo.sv": "8fbd9d34936c2624b9292253f31aa6ad31866a2c1c32879ca7a76ef24724c03a",
    "src/sync/sync_timebase.sv": "87d599d0c74435307ca6f45290b608ac9e6fee0e42ccab91e2e8dd5ba3bb32f6",
-   "src/sync/sync_unit.sv": "3bb00c434bcdd053f9879807ac5365614040a1bed7c8e7ffd7cc1d3850dcc462",
+   "src/sync/sync_unit.sv": "9ad16c1dfd395baef41c49e843534e9599076000809cd348ae90da76bad608b2",
    "src/tp_drive.sv": "a40d4694d3d91a675dafbbbf91b2cda0be2e31e56845b5d821a698b53fac7578",
    "src/tp_pkg.sv": "49c69ecf3f032b2b59c8796765d878d7c40c7742d6deb421dd6dd7efd326ca78",
    "src/tp_sync_soc.sv": "eddc01f02112cfcd74b723e40803c6e51a39a66971e424a1feaad610ecc3b150",

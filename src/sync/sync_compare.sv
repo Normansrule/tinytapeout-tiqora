@@ -15,6 +15,19 @@
 // already passed when it was armed, a TADJ step jumped over it, or a rate
 // correction skipped the tick before it), and only reset clears it, the
 // same rule as the event queue's overflow flag.
+//
+// Periodic deadlines (docs/ROADMAP.md rank 4), in the general builds only
+// (TIQORA_MODES or TIQORA_PERIPH_PLUS; never the Tiny Tapeout tile or
+// Tiqora-Serial, whose netlists keep these tokens out): a channel with a
+// non-zero period does not disarm when it fires but moves its deadline on
+// by `period` ticks, so it fires every `period` ticks with no software and
+// no host traffic per pulse. Period 0 (the reset value) is the one-shot
+// behaviour above. A period takes effect at the channel's next firing.
+`ifdef TIQORA_MODES
+`define TP_SYNC_PERIOD
+`elsif TIQORA_PERIPH_PLUS
+`define TP_SYNC_PERIOD
+`endif
 `default_nettype none
 
 module sync_compare #(
@@ -42,6 +55,12 @@ module sync_compare #(
     // pulse width in ticks
     input  wire  logic             pw_we,
     input  wire  logic [31:0]      pw_in,
+`ifdef TP_SYNC_PERIOD
+    // period in ticks for channel `per_sel` (0: one-shot)
+    input  wire  logic             per_we,
+    input  wire  logic [31:0]      per_in,
+    input  wire  logic [1:0]       per_sel,
+`endif
     output logic [NCMP-1:0]        trig,
     output logic [NCMP-1:0]        armed,
     output logic                   late
@@ -52,6 +71,9 @@ module sync_compare #(
     assign arm_time_m1 = arm_time - 32'd1;
     (* mem2reg *) logic [31:0]    deadline_m1 [NCMP-1:0];
     (* mem2reg *) logic [PWW-1:0] pulse_cnt [NCMP-1:0];
+`ifdef TP_SYNC_PERIOD
+    (* mem2reg *) logic [31:0]    period [NCMP-1:0];
+`endif
     logic [NCMP-1:0] miss;
 
     genvar i;
@@ -87,9 +109,25 @@ module sync_compare #(
                     deadline_m1[i] <= arm_time_m1;
                     armed[i]       <= 1'b1;
                 end else if (armed[i] && reached) begin
+`ifdef TP_SYNC_PERIOD
+                    // periodic: the next deadline is one period on from the
+                    // one that fired (not from now), so a late firing does
+                    // not shift the ones after it
+                    if (period[i] != 32'd0)
+                        deadline_m1[i] <= deadline_m1[i] + period[i];
+                    else
+                        armed[i]   <= 1'b0;
+`else
                     armed[i]       <= 1'b0;
+`endif
                 end
             end
+`ifdef TP_SYNC_PERIOD
+            always_ff @(posedge clk) begin
+                if (rst)                                   period[i] <= 32'd0;
+                else if (per_we && (per_sel == i[1:0]))    period[i] <= per_in;
+            end
+`endif
         end else begin : g_pulse_only
             // constant flip-flops: synthesis removes them
             assign reached = 1'b0;
@@ -98,6 +136,9 @@ module sync_compare #(
                 armed[i]       <= 1'b0;
                 deadline_m1[i] <= 32'hFFFF_FFFF;
             end
+`ifdef TP_SYNC_PERIOD
+            always_ff @(posedge clk) period[i] <= 32'd0;
+`endif
         end
 
         assign fire = (armed[i] && reached) || (pulse_we && pulse_mask[i]);
@@ -128,3 +169,6 @@ module sync_compare #(
     wire _unused = &{1'b0, pw_in[31:PWW], 1'b0};
 
 endmodule : sync_compare
+`ifdef TP_SYNC_PERIOD
+`undef TP_SYNC_PERIOD
+`endif

@@ -17,6 +17,14 @@
 // drain below pushes one per clock until the backlog is empty, so no event
 // is dropped just because two sensors fired together — which, on a robot,
 // they constantly do.
+// TIQORA_MODES or TIQORA_PERIPH_PLUS (the general builds) adds TPER, the
+// periodic-deadline sub-op (sync_compare.sv); without them these tokens are
+// not compiled, so the Tiny Tapeout tile and Tiqora-Serial do not change.
+`ifdef TIQORA_MODES
+`define TP_SYNC_PER_OP
+`elsif TIQORA_PERIPH_PLUS
+`define TP_SYNC_PER_OP
+`endif
 `default_nettype none
 
 module sync_unit
@@ -215,6 +223,11 @@ module sync_unit
         .pulse_mask(pulse_mask),
         .pw_we     (pw_we),
         .pw_in     (pw_in),
+`ifdef TP_SYNC_PER_OP
+        .per_we    (t_ctl && (t_sub == tp_pkg::TCTL_PER)),   // TPER rs1 = period, rs2 = channel
+        .per_in    (t_rs1),
+        .per_sel   (t_rs2[1:0]),
+`endif
         .trig      (trig_pin),
         .armed     (armed),
         .late      (late)
@@ -313,3 +326,6 @@ module sync_unit
     wire _unused = &{1'b0, fifo_full, t_rs2[31:2], cfg_in[31:17], 1'b0};
 
 endmodule : sync_unit
+`ifdef TP_SYNC_PER_OP
+`undef TP_SYNC_PER_OP
+`endif
