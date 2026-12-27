@@ -8,7 +8,7 @@ muts = [
  ("fire one tick early", "sync_compare.sv", "assign arm_time_m1 = arm_time - 32'd1;", "assign arm_time_m1 = arm_time - 32'd2;"),
  ("fire one tick late", "sync_compare.sv", "assign arm_time_m1 = arm_time - 32'd1;", "assign arm_time_m1 = arm_time - 32'd0;"),
  ("unsigned compare (wrap bug)", "sync_compare.sv", "assign reached = ($signed(now - deadline_m1[i]) >= 0);", "assign reached = (now >= deadline_m1[i]);"),
- ("never disarms", "sync_compare.sv", "end else if (armed[i] && reached) begin\n                    armed[i]       <= 1'b0;", "end else if (armed[i] && reached) begin\n                    armed[i]       <= 1'b1;"),
+ ("never disarms", "sync_compare.sv", "`else\n                    armed[i]       <= 1'b0;\n`endif", "`else\n                    armed[i]       <= 1'b1;\n`endif"),
  ("pulse one tick short", "sync_compare.sv", "if (fire)                        pulse_cnt[i] <= pw;", "if (fire)                        pulse_cnt[i] <= pw - 1'b1;"),
  ("fires while disarmed", "sync_compare.sv", "assign fire = (armed[i] && reached) ||", "assign fire = (reached) ||"),
  ("TADJ swallows the tick", "sync_timebase.sv", "{1'b0, adj_in[15:0]} + 17'd1;", "{1'b0, adj_in[15:0]};"),
