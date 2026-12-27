@@ -1,7 +1,9 @@
 // timebase_equiv.sv — formal check that sync_timebase's carry look-ahead
-// changes nothing: the reference below is the timebase as it was written
-// before (carry computed in the same clock), and the property is that both
-// produce the same `now` on every clock from reset, for every input sequence.
+// and registered adjust change nothing but the adjust's timing: the
+// reference below is the timebase as it was written before (carry computed
+// in the same clock, adjust added in the clock of the write) fed the adjust
+// inputs one clock late, and the property is that both produce the same
+// `now` on every clock from reset, for every input sequence.
 // Run: yosys -s syn/timebase_equiv.ys (from the repository root).
 `default_nettype none
 
@@ -18,7 +20,9 @@ module timebase_equiv (
     output logic [23:0]      ref_frac,
     output logic [23:0]      ref_rate_mag,
     output logic             ref_rate_neg,
-    output logic             ref_carry   // the look-ahead flop must equal this
+    output logic             ref_carry,  // the look-ahead flop must equal this
+    output logic             ref_adj_we, // the registered adjust must equal
+    output logic [31:0]      ref_adj_in  // the reference's delayed inputs
 );
     localparam int FRACW = 24;
 
@@ -32,6 +36,13 @@ module timebase_equiv (
     logic             rate_neg;
     logic [FRACW:0]   frac_sum;
     logic [31:0]      now, step;
+    // the adjust inputs, one clock late
+    logic             adj_we_d;
+    logic [31:0]      adj_in_d;
+    always_ff @(posedge clk) begin
+        adj_in_d <= adj_in;
+        adj_we_d <= rst ? 1'b0 : adj_we;
+    end
     assign frac_sum = {1'b0, frac} + {1'b0, rate_mag};
     always_comb begin
         if (rate_neg) step = frac_sum[FRACW] ? 32'd0 : 32'd1;
@@ -44,7 +55,7 @@ module timebase_equiv (
             if (rate_we) begin
                 rate_mag <= rate_in[FRACW-1:0]; rate_neg <= rate_in[31]; frac <= '0;
             end else frac <= frac_sum[FRACW-1:0];
-            if (adj_we) now <= now + adj_in + 32'd1;
+            if (adj_we_d) now <= now + adj_in_d + 32'd1;
             else        now <= now + step;
         end
     end
@@ -54,4 +65,6 @@ module timebase_equiv (
     assign ref_rate_mag = rate_mag;
     assign ref_rate_neg = rate_neg;
     assign ref_carry    = frac_sum[FRACW];
+    assign ref_adj_we   = adj_we_d;
+    assign ref_adj_in   = adj_in_d;
 endmodule

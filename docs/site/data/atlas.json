@@ -961,11 +961,11 @@
    "children": [],
    "errors": "Wraps after 2^32 ticks (85.9 s at 50 MHz); the comparators are wrap-safe within 2^31 ticks.",
    "example": "RATE = 0x0080_0000 (2^23) makes the timebase run at 1.5 ticks per clock.",
-   "ff_bits": 82,
+   "ff_bits": 115,
    "file": "src/sync/sync_timebase.sv",
    "handshake": "rate_we and adj_we are one-clock strobes.",
-   "latency": "Same clock.",
-   "line": 22,
+   "latency": "A rate write acts in the same clock; an ADJ step lands one clock after the write (registered, for timing slack; the host port cannot issue another access in that clock).",
+   "line": 27,
    "module": "sync_timebase",
    "params": {
     "FRACW": "24"
@@ -1016,7 +1016,7 @@
    "stages": [
     "free run: +1 per clock",
     "rate: a 24-bit fractional accumulator; on overflow +2 (positive) or 0 (negative)",
-    "step: ADJ adds a signed value plus the clock's own tick"
+    "step: ADJ registers a signed value and adds it, plus the clock's own tick, in the next clock"
    ],
    "stall": "Never stops.",
    "summary": "A 32-bit tick counter that advances one tick per clock, can be stepped through ADJ and slewed through RATE in steps of 2^-24 tick per clock.",
@@ -2475,7 +2475,7 @@
    "src/sync/sync_capture.sv": "2a14d3051ed4d0f9c8d4c6158cb148cfe515bceb8111fc9da123d9b3f984a907",
    "src/sync/sync_compare.sv": "743809b04cf90468e518f5ffc46d95a6ddeae96e4aef945e947aa9640bec987d",
    "src/sync/sync_event_fifo.sv": "8fbd9d34936c2624b9292253f31aa6ad31866a2c1c32879ca7a76ef24724c03a",
-   "src/sync/sync_timebase.sv": "87d599d0c74435307ca6f45290b608ac9e6fee0e42ccab91e2e8dd5ba3bb32f6",
+   "src/sync/sync_timebase.sv": "1e1160a1a43b881f3289becf097b241fab43c46bf9d6af813f87a7547e04476b",
    "src/sync/sync_unit.sv": "9ad16c1dfd395baef41c49e843534e9599076000809cd348ae90da76bad608b2",
    "src/tp_drive.sv": "a40d4694d3d91a675dafbbbf91b2cda0be2e31e56845b5d821a698b53fac7578",
    "src/tp_pkg.sv": "49c69ecf3f032b2b59c8796765d878d7c40c7742d6deb421dd6dd7efd326ca78",

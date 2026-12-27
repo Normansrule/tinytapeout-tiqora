@@ -51,6 +51,7 @@ class SyncModel:
 
     def reset(self):
         self.now = 0
+        self.adj_pend, self.adj_q = False, 0   # TADJ lands one clock later
         self.frac = 0
         self.rate_mag = 0
         self.rate_neg = False
@@ -224,7 +225,8 @@ class SyncModel:
             self.frac = 0
         else:
             self.frac = fsum & ((1 << self.fracw) - 1)
-        self.now = (self.now + val + 1 if adj_we else self.now + step) & M32
+        self.now = (self.now + self.adj_q + 1 if self.adj_pend else self.now + step) & M32
+        self.adj_pend, self.adj_q = adj_we, val
 
         return int(hw_push and mark), dropped, dropped if not self.ovf else 0
 

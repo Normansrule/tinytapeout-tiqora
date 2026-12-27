@@ -24,6 +24,9 @@
 //    the real transmitter is idle: it only starts in H_SEND) it is assumed to
 //    keep its contract, proven on the real one in uart_tx_props.svh X2: a
 //    tick on every 16 * DIV-th clock after the last byte, and on no other.
+// H4 One access at a time: the register port is never used in two clocks
+//    in a row, so an ADJ write, which lands in the clock after its own, has
+//    landed before any next access reads the time or arms a deadline.
 // Host contract: the host waits for the whole reply before its next command
 // (bytes that arrive mid-reply are not modelled).
     logic f_past_ok = 1'b0;
@@ -72,7 +75,11 @@
                      else if (f_left == 3'd0 && !tx_busy) f_ph <= F_L;
         endcase
     end
+    logic f_was_req = 1'b0;
+    always @(posedge clk) f_was_req <= !rst && reg_req;
     always @(*) if (f_past_ok && !rst) begin
+        // H4
+        if (f_was_req) assert (!reg_req);
         // H1
         assert (reg_req == (f_ph == F_X));
         if (f_ph == F_X) assert (reg_addr == f_addr[3:0] && reg_we == f_isw && (!f_isw || reg_wdata == f_wd));

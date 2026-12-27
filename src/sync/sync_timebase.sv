@@ -11,8 +11,13 @@
 //              adjustment resolution is 2^-24 tick/clock, about 0.06 parts
 //              per million, fine enough to discipline against an external
 //              pulse-per-second reference.
-//   step     : TADJ adds a signed value in one clock, for the coarse jump
-//              you make once at startup before you start slewing.
+//   step     : TADJ adds a signed value, for the coarse jump you make once
+//              at startup before you start slewing. The value is registered
+//              first and added in the next clock, so the adder starts from
+//              flip-flops (more timing slack); the step lands one clock
+//              after the write, which is all any instruction can see of it
+//              (syn/timebase_equiv.ys proves the result is the previous
+//              timebase with its adjust input delayed by one clock).
 //
 // Slewing with `rate` rather than stepping matters for robotics: a stepped
 // clock can make a timestamp go backwards, and every filter downstream of it
@@ -55,18 +60,22 @@ module sync_timebase #(
     assign frac_sum  = frac + rate_mag;
     assign frac_sum2 = {2'b00, frac} + {1'b0, rate_mag, 1'b0};
 
-    // Both candidates are computed from registers and the write strobe only
-    // picks one at the end: a late adj_we (it is decoded from the instruction)
-    // then selects a finished sum instead of steering an adder's input.
+    // The adjust is registered (adj_pend, adj_q) and added a clock later, so
+    // both candidate sums start from registers and a flop picks one at the
+    // end. adj_q takes adj_in every clock and needs no reset: it is used only
+    // when adj_pend says the clock before was a write. Two writes in
+    // consecutive clocks both apply, each one clock late.
     // The adjust sum is a carry-select adder: both possible upper halves are
     // formed alongside the lower half and its carry picks one, so the longest
     // carry chain is 16 bits instead of 32 (one more 16-bit adder of area).
     logic [31:0] now_adj, now_step;
     logic [16:0] adj_lo;
     logic [15:0] adj_hi0, adj_hi1;
-    assign adj_lo   = {1'b0, now[15:0]} + {1'b0, adj_in[15:0]} + 17'd1;
-    assign adj_hi0  = now[31:16] + adj_in[31:16];
-    assign adj_hi1  = now[31:16] + adj_in[31:16] + 16'd1;
+    logic        adj_pend;
+    logic [31:0] adj_q;
+    assign adj_lo   = {1'b0, now[15:0]} + {1'b0, adj_q[15:0]} + 17'd1;
+    assign adj_hi0  = now[31:16] + adj_q[31:16];
+    assign adj_hi1  = now[31:16] + adj_q[31:16] + 16'd1;
     assign now_adj  = {adj_lo[16] ? adj_hi1 : adj_hi0, adj_lo[15:0]};
     assign now_step = now + step;
 
@@ -76,8 +85,11 @@ module sync_timebase #(
         else          step = frac_co ? 32'd2 : 32'd1;
     end
 
+    always_ff @(posedge clk) adj_q <= adj_in;
+
     always_ff @(posedge clk) begin
         if (rst) begin
+            adj_pend <= 1'b0;
             now      <= 32'd0;
             frac     <= '0;
             rate_mag <= '0;
@@ -96,7 +108,8 @@ module sync_timebase #(
 
             // A step and a tick in the same clock both apply, so a TADJ can
             // never swallow a tick.
-            now <= adj_we ? now_adj : now_step;
+            adj_pend <= adj_we;
+            now <= adj_pend ? now_adj : now_step;
         end
     end
 
