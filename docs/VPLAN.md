@@ -3,7 +3,7 @@
 
 Every feature of the chip, against every way it is checked before and after tape-out. Each name in a cell is a real make target, proof, cocotb test or bring-up step, looked up by `docs/tools/vplan.py --check`; an empty cell is a named gap. Simulation runs on every `make` and `make sim`, formal and equivalence on their own targets, gate level in Tiny Tapeout's gl_test job; FPGA runs on the Basys 3 netlist and, when one is at hand, the board; bring-up steps run on the first chip, which does not exist yet.
 
-**28 of 30** feature-by-method cells are covered by at least one check; **2** are named gaps, each with its reason. The mutation scripts break the design **89** ways on purpose; the number in a cell counts the breaks its checks are known to catch.
+**28 of 30** feature-by-method cells are covered by at least one check; **2** are named gaps, each with its reason. The mutation scripts break the design **90** ways on purpose; the number in a cell counts the breaks its checks are known to catch.
 
 | feature | simulation | formal | gate level | FPGA | bring-up |
 |---|---|---|---|---|---|
@@ -12,7 +12,7 @@ Every feature of the chip, against every way it is checked before and after tape
 | **Triggers on the exact tick**<br>A deadline drives its pin on the tick it names, as single pulses and as pulse trains, across the wrap. | `cocotb:test_trigger_lands_on_exact_tick`, `cocotb:test_pulse_train` | `sync_compare`, `equiv:compare`, `equiv:unit_select` · 6 mutants | `test_pulse_train` | `sim`, `netlist` · 2 mutants | `step`, `train` |
 | **Timestamped input capture**<br>Pin edges are synchronised, filtered, stamped and queued in order, with overflow reported, never lost silently. | `syncref`, `syncdiff`, `cocotb:test_capture_over_serial`, `cocotb:test_board_qualify_loopback` · 2 mutants | `sync_capture`, `sync_event_fifo` · 8 mutants | `test_capture_over_serial`, `test_board_qualify_loopback` | `sim`, `netlist` · 2 mutants | `loop` · 3 mutants |
 | **Timebase and time steps**<br>A free-running tick counter with atomic time steps that neither skip nor repeat a deadline. | `cocotb:test_timebase_runs` | `sync_timebase`, `equiv:timebase` · 2 mutants | `test_timebase_runs` | `sim`, `netlist` · 2 mutants | `clock`, `step` |
-| **Wave meter**<br>Measures a square wave on a capture pin from its edge stamps, and refuses one too fast to measure. | `cocotb:test_wave_meter`, `cocotb:test_wave_meter_too_fast`, `cocotb:test_board_qualify_loopback` · 3 mutants | `py:wave` · 6 mutants | `test_wave_meter`, `test_wave_meter_too_fast`, `test_board_qualify_loopback` | `sim`, `netlist` · 2 mutants | `loop` · 3 mutants |
+| **Wave meter**<br>Measures a square wave on a capture pin from its edge stamps, and refuses one too fast to measure. | `cocotb:test_wave_meter`, `cocotb:test_wave_meter_too_fast`, `cocotb:test_board_qualify_loopback` · 4 mutants | `py:wave` · 6 mutants | `test_wave_meter`, `test_wave_meter_too_fast`, `test_board_qualify_loopback` | `sim`, `netlist` · 2 mutants | `loop` · 3 mutants |
 
 ## How each column is checked
 

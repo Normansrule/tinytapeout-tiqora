@@ -493,6 +493,14 @@ every edge lands exactly on it (measured):
 
 ![A host pulse train at the pins](docs/images/train_wave.svg)
 
+`measure_wave()` the same way (`docs/tools/meter_wave.py`, from
+`make -C test wave`). The chip stamps each edge 12 clocks after the pin, the
+same 12 every time, so the host reads exact periods however late each
+event reaches it. A wave too fast for the two-event queue raises
+`LostEdge` instead (measured):
+
+![The wave meter at the pins](docs/images/meter_wave.svg)
+
 ### Worked examples
 
 | File | What it does |

@@ -163,6 +163,8 @@ docs:
 	cd .. && python3 docs/tools/vplan.py --mutants
 	cd .. && python3 docs/tools/train_wave.py --check
 	cd .. && python3 docs/tools/train_wave.py --mutants
+	cd .. && python3 docs/tools/meter_wave.py --check
+	cd .. && python3 docs/tools/meter_wave.py --mutants
 	cd .. && python3 docs/tools/spectrum.py --check
 	cd .. && python3 docs/tools/hero.py --check
 	cd .. && python3 docs/tools/hero.py --mutants
@@ -284,12 +286,14 @@ basys3:
 
 wave:
 	@rm -f results.xml
-	PULSE_TRACE=$(CURDIR)/train_raw.txt $(MAKE) results.xml "COCOTB_TEST_FILTER='test_(wave|pulse)'"
+	PULSE_TRACE=$(CURDIR)/train_raw.txt METER_TRACE=$(CURDIR)/meter_raw.txt METER_FAST_TRACE=$(CURDIR)/meter_fast_raw.txt $(MAKE) results.xml "COCOTB_TEST_FILTER='test_(wave|pulse)'"
 	@! grep -q "<failure" results.xml && grep -q 'name="test_wave_meter_too_fast"' results.xml \
 	  && grep -q 'name="test_pulse_train"' results.xml \
 	  && echo "WAVE METER TESTS PASSED" || { echo "WAVE METER TESTS FAILED"; exit 1; }
 	python3 ../docs/tools/train_wave.py --extract train_raw.txt train_trace.txt
 	cmp train_trace.txt ../docs/images/train_trace.txt || { echo "*** the pulse-train trace moved: cp test/train_trace.txt docs/images/ and run python3 docs/tools/train_wave.py"; exit 1; }
+	python3 ../docs/tools/meter_wave.py --extract meter_raw.txt meter_fast_raw.txt meter_trace.txt
+	cmp meter_trace.txt ../docs/images/meter_trace.txt || { echo "*** the wave-meter trace moved: cp test/meter_trace.txt docs/images/ and run python3 docs/tools/meter_wave.py"; exit 1; }
 
 # Board qualification (tpctl.py qualify): the checker against a simulated
 # board, good and broken, then the unmodified checker on the RTL through the

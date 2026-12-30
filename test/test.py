@@ -321,16 +321,47 @@ async def test_board_qualify_loopback(dut):
     assert f"high total {tpctl.LOOP_PERIODS * tpctl.LOOP_WIDTH}" in results[-1][2], results[-1][2]
 
 
+def _pin_log(dut, var):
+    """With the environment variable `var` naming a file, log every change of
+    the host line (RX), the reply line (TX) and CAP0, by clock, for
+    docs/tools/meter_wave.py. Returns a function that writes the file."""
+    path = os.environ.get(var)
+    if not path:
+        return lambda: None
+    trace = []
+
+    async def run():
+        n, last = 0, None
+        while True:
+            await RisingEdge(dut.clk)
+            await ReadOnly()
+            ui = int(dut.ui_in.value)
+            now = ((ui >> RX_BIT) & 1, get_tx(dut), ui & 1)
+            for name, a, b in zip(("rx", "tx", "cap"), last or (None,) * 3, now):
+                if a != b:
+                    trace.append(f"n {n} {name} {b}")
+            last = now
+            n += 1
+    cocotb.start_soon(run())
+
+    def save():
+        with open(path, "w") as f:
+            f.write("\n".join(trace) + "\n")
+    return save
+
+
 @cocotb.test()
 async def test_wave_meter(dut):
     """tpctl's Tiqora.measure_wave, unmodified, over the bench's serial line:
     a 120,000-clock wave, 40,000 high (417 Hz, 33.3% duty at 50 MHz),
     measured exactly from the chip's timestamps."""
     await reset(dut)
+    save = _pin_log(dut, "METER_TRACE")
     state = {"run": True}
     cocotb.start_soon(_square_wave(dut, 40_000, 80_000, state))
     w = await bridge(lambda: _host(dut).measure_wave(0, 3, timeout=3600))()
     state["run"] = False
+    save()
     dut._log.info("wave: %s, %.3f Hz", w, w.frequency())
     assert w.periods == 3
     assert w.period_sum == 3 * 120_000, f"period sum {w.period_sum}"
@@ -343,6 +374,7 @@ async def test_wave_meter_too_fast(dut):
     """A wave faster than the serial link can drain the two-event queue is
     reported as lost edges (LostEdge), never as a wrong frequency."""
     await reset(dut)
+    save = _pin_log(dut, "METER_FAST_TRACE")
     state = {"run": True}
     cocotb.start_soon(_square_wave(dut, 5_000, 5_000, state))
 
@@ -354,6 +386,7 @@ async def test_wave_meter_too_fast(dut):
             return True
     raised = await bridge(run)()
     state["run"] = False
+    save()
     assert raised, "a 10,000-clock wave should overrun the queue"
 
 

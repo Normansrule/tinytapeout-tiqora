@@ -36,3 +36,6 @@ qualify_report.md
 test/views_gl/
 test/train_raw.txt
 test/train_trace.txt
+test/meter_raw.txt
+test/meter_fast_raw.txt
+test/meter_trace.txt
