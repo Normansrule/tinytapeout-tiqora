@@ -485,6 +485,14 @@ Add `--clock 25000000 --baud 57600` if you run the tile at another clock.
 `Status` decodes to `count`, `empty`, `full`, `overflow`, `armed`,
 `triggers`, `levels`.
 
+`pulse_train()` at the pins, drawn from `make -C test wave`
+(`docs/tools/train_wave.py`; the target fails if the decoded serial bytes
+and TRIG0 edges ever differ from `docs/images/train_trace.txt`). Each
+deadline goes over the link 41,000 to 65,000 clocks before it is due, and
+every edge lands exactly on it (measured):
+
+![A host pulse train at the pins](docs/images/train_wave.svg)
+
 ### Worked examples
 
 | File | What it does |

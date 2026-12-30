@@ -365,15 +365,25 @@ async def test_pulse_train(dut):
     the pin; then a too-short period is refused before anything is armed."""
     await reset(dut)
     rises, widths = [], []
+    # With PULSE_TRACE=<file>, also log every change of the host line (RX),
+    # the reply line (TX) and TRIG0, by clock, for docs/tools/train_wave.py
+    trace = [] if os.environ.get("PULSE_TRACE") else None
 
     async def scope():
         n = 0
         prev = 0
         high = 0
+        last = None
         while True:
             await RisingEdge(dut.clk)
             await ReadOnly()
             cur = int(dut.uo_out.value) & 1
+            if trace is not None:
+                now = ((int(dut.ui_in.value) >> RX_BIT) & 1, get_tx(dut), cur)
+                for name, a, b in zip(("rx", "tx", "trig"), last or (None,) * 3, now):
+                    if a != b:
+                        trace.append(f"n {n} {name} {b}")
+                last = now
             if cur and not prev:
                 rises.append(n)
                 high = 0
@@ -398,6 +408,9 @@ async def test_pulse_train(dut):
     period, refused = await bridge(run)()
     await ClockCycles(dut.clk, 400)
     dut._log.info("period %d, rises %s, widths %s", period, rises, widths)
+    if trace is not None:
+        with open(os.environ["PULSE_TRACE"], "w") as f:
+            f.write(f"period {period}\n" + "\n".join(trace) + "\n")
     assert len(rises) == 4, f"{len(rises)} pulses"
     assert [b - a for a, b in zip(rises, rises[1:])] == [period] * 3
     assert widths == [150] * 4, f"widths {widths}"

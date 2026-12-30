@@ -18,6 +18,11 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 # (name, file, old text, new text, make target in test/)
 MUTANTS = [
+    ("trace: the committed pulse-train trace shows an edge a clock late",
+     "docs/images/train_trace.txt",
+     "t 147135 trig 1",
+     "t 147136 trig 1",
+     "wave"),
     ("late: unsigned deadline compare (no 2^31 window)",
      "src/sync/sync_compare.sv",
      "assign reached = ($signed(now - deadline_m1[i]) >= 0);",
