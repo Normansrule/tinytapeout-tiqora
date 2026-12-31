@@ -18,6 +18,11 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 # (name, file, old text, new text, make target in test/)
 MUTANTS = [
+    ("trace: the committed loopback trace has the jumper a clock slower once",
+     "docs/images/loop_trace.txt",
+     "t 2147810 cap 1",
+     "t 2147811 cap 1",
+     "qualify"),
     ("trace: the committed wave-meter trace moves a pin edge by a clock",
      "docs/images/meter_trace.txt",
      "t 160000 cap 0",

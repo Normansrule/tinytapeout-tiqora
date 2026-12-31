@@ -300,6 +300,7 @@ async def test_board_qualify_loopback(dut):
             v = int(dut.uo_out.value) & 1
             dut.ui_in.value = (int(dut.ui_in.value) & ~1) | v
     cocotb.start_soon(jumper())
+    save = _pin_log(dut, "LOOP_TRACE", trig=True)
 
     async def _wait(s):
         await Timer(int(s * 1e9), "ns")
@@ -310,6 +311,7 @@ async def test_board_qualify_loopback(dut):
                                         sleep=resume(_wait), host_latency=0.0, loop=True)
         return passed, results, tp
     passed, results, tp = await bridge(run)()
+    save()
     for name, ok, detail in results:
         dut._log.info("%s  %s  (%s)", "PASS" if ok else "FAIL", name, detail)
     assert passed, [r for r in results if not r[1]]
@@ -321,10 +323,11 @@ async def test_board_qualify_loopback(dut):
     assert f"high total {tpctl.LOOP_PERIODS * tpctl.LOOP_WIDTH}" in results[-1][2], results[-1][2]
 
 
-def _pin_log(dut, var):
+def _pin_log(dut, var, trig=False):
     """With the environment variable `var` naming a file, log every change of
-    the host line (RX), the reply line (TX) and CAP0, by clock, for
-    docs/tools/meter_wave.py. Returns a function that writes the file."""
+    the host line (RX), the reply line (TX) and CAP0 (and TRIG0 with `trig`),
+    by clock, for docs/tools/meter_wave.py and loop_wave.py. Returns a
+    function that writes the file."""
     path = os.environ.get(var)
     if not path:
         return lambda: None
@@ -336,8 +339,8 @@ def _pin_log(dut, var):
             await RisingEdge(dut.clk)
             await ReadOnly()
             ui = int(dut.ui_in.value)
-            now = ((ui >> RX_BIT) & 1, get_tx(dut), ui & 1)
-            for name, a, b in zip(("rx", "tx", "cap"), last or (None,) * 3, now):
+            now = ((ui >> RX_BIT) & 1, get_tx(dut), ui & 1) + ((int(dut.uo_out.value) & 1,) if trig else ())
+            for name, a, b in zip(("rx", "tx", "cap", "trig"), last or (None,) * 4, now):
                 if a != b:
                     trace.append(f"n {n} {name} {b}")
             last = now

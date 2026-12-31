@@ -165,6 +165,8 @@ docs:
 	cd .. && python3 docs/tools/train_wave.py --mutants
 	cd .. && python3 docs/tools/meter_wave.py --check
 	cd .. && python3 docs/tools/meter_wave.py --mutants
+	cd .. && python3 docs/tools/loop_wave.py --check
+	cd .. && python3 docs/tools/loop_wave.py --mutants
 	cd .. && python3 docs/tools/spectrum.py --check
 	cd .. && python3 docs/tools/hero.py --check
 	cd .. && python3 docs/tools/hero.py --mutants
@@ -301,9 +303,11 @@ wave:
 qualify:
 	python3 ../sw/tpctl.py qualify-selftest
 	@rm -f results.xml
-	$(MAKE) results.xml COCOTB_TEST_FILTER=test_board_qualify
+	LOOP_TRACE=$(CURDIR)/loop_raw.txt $(MAKE) results.xml COCOTB_TEST_FILTER=test_board_qualify
 	@! grep -q "<failure" results.xml && grep -q 'name="test_board_qualify"' results.xml \
 	  && echo "BOARD QUALIFY TESTS PASSED" || { echo "BOARD QUALIFY TESTS FAILED"; exit 1; }
+	python3 ../docs/tools/loop_wave.py --extract loop_raw.txt loop_trace.txt
+	cmp loop_trace.txt ../docs/images/loop_trace.txt || { echo "*** the loopback trace moved: cp test/loop_trace.txt docs/images/ and run python3 docs/tools/loop_wave.py"; exit 1; }
 # ---- "Inside a gate" (docs/site/views.html): every view checked against the next
 # layout == transistors (KLayout LVS + an independent geometric check),
 # transistors == liberty gate (switch level, every input), gates == RTL

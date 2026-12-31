@@ -502,6 +502,14 @@ periods however late each event reaches it. A wave too fast for the two-event qu
 
 ![The wave meter at the pins](docs/images/meter_wave.svg)
 
+And `tpctl.py qualify --loopback` with the TRIG0-to-CAP0 jumper, the check
+to run first on a new board (`docs/tools/loop_wave.py`, from
+`make -C test qualify`): the chip stamps its own pulses, every stamp the
+same 2 ticks after its deadline, and the periods it reads back are exactly
+the ones it was asked for (measured):
+
+![Board qualification with a loopback jumper](docs/images/loop_wave.svg)
+
 ### Worked examples
 
 | File | What it does |

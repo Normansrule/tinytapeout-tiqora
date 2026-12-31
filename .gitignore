@@ -39,3 +39,5 @@ test/train_trace.txt
 test/meter_raw.txt
 test/meter_fast_raw.txt
 test/meter_trace.txt
+test/loop_raw.txt
+test/loop_trace.txt
