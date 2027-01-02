@@ -18,6 +18,79 @@ jobs:
         with:
           pdk: sky130A
 
+      # The flow's summary only says which corners violate. Print the signoff numbers
+      # themselves, so the docs can quote this run instead of a local one.
+      - name: Signoff timing per corner
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, os, sys
+          p = "runs/wokwi/final/metrics.json"
+          if not os.path.exists(p):
+              raise SystemExit(f"{p} missing: the flow did not finish")
+          m = json.load(open(p))
+          g = lambda k: m.get(k, "n/a")
+          corners = sorted({k.split("corner:")[1] for k in m if k.startswith("timing__setup__ws__corner:")})
+          print("| corner | setup slack (ns) | setup violations | hold slack (ns) | hold violations | max-slew violations |")
+          print("|---|---:|---:|---:|---:|---:|")
+          for c in corners:
+              print(f"| {c} | {g('timing__setup__ws__corner:' + c)} | {g('timing__setup_vio__count__corner:' + c)} | "
+                    f"{g('timing__hold__ws__corner:' + c)} | {g('timing__hold_vio__count__corner:' + c)} | "
+                    f"{g('design__max_slew_violation__count__corner:' + c)} |")
+          print()
+          for k in ["timing__setup__ws", "timing__hold__ws", "design__instance__utilization", "design__instance__count__stdcell",
+                    "route__drc_errors", "magic__drc_error__count", "design__lvs_error__count", "route__antenna_violation__count"]:
+              print(f"- {k}: {g(k)}")
+          # The whole file goes to the log only (stderr skips the summary), for the docs' tables.
+          print("::group::final/metrics.json", file=sys.stderr)
+          print(json.dumps(m, sort_keys=True), file=sys.stderr)
+          print("::endgroup::", file=sys.stderr)
+          PY
+
+      # The slowest paths at the slowest corner, from the flow's own signoff STA reports,
+      # so speed work starts from GitHub's routed numbers rather than a local run.
+      # Informational only: it never fails the job.
+      - name: Slowest paths at the slowest corner
+        if: always()
+        shell: bash
+        run: |
+          shopt -s nullglob
+          dirs=(runs/wokwi/*-openroad-stapostpnr)
+          if [ ${#dirs[@]} -eq 0 ]; then echo "no post-PnR STA directory"; exit 0; fi
+          d="${dirs[-1]}"
+          for c in max_ss_100C_1v60 nom_tt_025C_1v80; do
+            f="$d/$c/max.rpt"
+            [ -f "$f" ] || { echo "$f missing"; ls "$d/$c"; continue; }
+            echo "::group::$c: startpoint / endpoint / slack, first 60 paths"
+            awk '/^Startpoint|^Endpoint|slack \(/{print; if (/slack \(/ && ++n >= 60) exit}' "$f"
+            echo "::endgroup::"
+            echo "::group::$c: the worst path in full"
+            awk '/^Startpoint/{n++} n==1' "$f"
+            echo "::endgroup::"
+          done
+          exit 0
+
+      # Tape-out margin audit (syn/signoff_audit.py): setup >= +1 ns and hold >= +0.05 ns at
+      # every corner, DRC/LVS/antenna 0, max slew/cap/fanout 0 at every corner, worst antenna
+      # ratio <= 80% of the limit. The step shows red when a gate fails, but it does not stop
+      # precheck or gl_test, so the report is always there to read.
+      - name: Tape-out margin audit
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 syn/signoff_audit.py --selftest
+          python3 syn/signoff_audit.py runs/wokwi | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Slew violators traced to RTL nets
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          for c in max_ss_100C_1v60 nom_ss_100C_1v60; do python3 syn/slew_trace.py runs/wokwi $c; done
+
   precheck:
     needs: gds
     runs-on: ubuntu-24.04

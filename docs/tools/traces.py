@@ -214,7 +214,7 @@ def main():
         {"bytes": lane(lo, hi), "commands": cmd_list(lo, hi),
          "protocol": {"write": "01 addr d0 d1 d2 d3 -> 06", "read": "02 addr -> d0 d1 d2 d3", "ping": "03 -> 5A 01",
                       "other": "anything else -> 15 (NAK)", "byte_order": "least significant byte first", "framing": "8N1, 434 clocks per bit (115,200 baud at 50 MHz)",
-                      "timeout": "none: a command cut off part way waits for its remaining bytes until reset", "source": "src/uart/tp_host_uart.sv header"}}))
+                      "timeout": "2^11 bit times (888,832 clocks, 17.78 ms at 50 MHz) with no byte inside a command drop it; a byte sent sooner still counts as its next byte", "source": "src/uart/tp_host_uart.sv header"}}))
 
     # ---------------------------------------------------------- 2 read TIME
     rt = find("read TIME")
@@ -296,14 +296,14 @@ def main():
     swallowed = [cut_bytes[3][0]]
     caps = cmd_caps(nak)
     caps[-1]["text"] = "The chip answers 15, NAK: not a command it knows. The port is back in H_CMD and nothing else changed."
-    caps.append({"at": pending["at"], "text": f"Host sends {hex_bytes(pending['bytes'][:3])}: a write cut off after its address and one data byte. The port is in H_DATA with 3 bytes to go, and it has no timeout.", "blocks": ["tp_host_uart"]})
+    caps.append({"at": pending["at"], "text": f"Host sends {hex_bytes(pending['bytes'][:3])}: a write cut off after its address and one data byte. The port is in H_DATA with 3 bytes to go, and it waits up to 2^11 bit times (17.8 ms) of silence for the next one.", "blocks": ["tp_host_uart"]})
     if swallowed:
-        caps.append({"at": swallowed[0], "text": "The host gives up and pings (03). The port takes it as the second data byte: no reply. A host that loses sync sees silence, not an error.", "blocks": ["tp_host_uart"]})
-    caps.append({"at": rst, "text": "Reset (rst_n low) is the only thing that clears it. The rest of the chip resets too: timebase, queue and comparators.", "blocks": ["tt_um_normansrule_tiqora_serial", "tp_host_uart"]})
+        caps.append({"at": swallowed[0], "text": "The host gives up and pings (03) well inside the 17.8 ms. The port takes it as the second data byte: no reply. A host that loses sync sees silence, not an error, and should stay quiet past the frame timeout before it tries again.", "blocks": ["tp_host_uart"]})
+    caps.append({"at": rst, "text": "Reset (rst_n low) clears it at once; 17.8 ms of silence would too (the frame timeout, 888,832 clocks, not recorded here). Reset clears the rest of the chip as well: timebase, queue and comparators.", "blocks": ["tt_um_normansrule_tiqora_serial", "tp_host_uart"]})
     caps += cmd_caps(after[0])
     caps[-1]["text"] = "After reset the ping answers 5A 01 again."
     fixtures.append(tk.fixture("errors", "Wrong bytes, and the way out",
-        "An unknown command gets NAK; a command cut off part way gets nothing at all, swallows the next command, and only reset recovers.",
+        "An unknown command gets NAK; a command cut off part way gets nothing at all and swallows a command sent within the 17.8 ms frame timeout; reset, or that much silence, recovers.",
         rows, lo, hi, [{"id": "rst_n", "label": "rst_n", "width": 1, "kind": "bit", "fn": lambda r: r["rst_n"], "block": "tt_um_normansrule_tiqora_serial", "meaning": "reset pin, active low"}] + base,
         caps, [{"at": rst, "label": "reset"}],
         [c for c in checks if any(k in c["text"] for k in ("NAK", "truncated", "data byte", "after reset"))], prov,

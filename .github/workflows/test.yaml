@@ -3,15 +3,20 @@ on: [push, workflow_dispatch]
 jobs:
   test:
     runs-on: ubuntu-24.04
+    # the site design check (docs/tools/site_lint.py, run by make docs inside make sim)
+    # drives the runner's Chrome in every step, not only cocotb's
+    env:
+      CHROMIUM: /usr/bin/google-chrome
     steps:
       - name: Checkout repo
         uses: actions/checkout@v6
         with:
           submodules: recursive
 
-      - name: Install iverilog
+      # iverilog for the benches; Verilator and Yosys for make lint warnings.
+      - name: Install iverilog, Verilator and Yosys
         shell: bash
-        run: sudo apt-get update && sudo apt-get install -y iverilog
+        run: sudo apt-get update && sudo apt-get install -y iverilog verilator yosys
 
       # Set Python up and install cocotb
       - name: Setup python
@@ -23,6 +28,11 @@ jobs:
         shell: bash
         run: pip install -r test/requirements.txt
 
+      # the built site's design check (docs/tools/site_lint.py) drives the runner's Chrome
+      - name: Install Playwright for the site design check
+        shell: bash
+        run: npm install --no-save --no-package-lock playwright-core@1.63.0
+
       - name: Run tests
         run: |
           cd test
@@ -30,6 +40,18 @@ jobs:
           make
           # make will return success even if the test fails, so check for failed tests in results.xml.
           ! grep -E '<(failure|error)' results.xml
+
+      # Every self-checking suite (make sim fails on the first failed check)
+      # and zero tool warnings.
+      - name: Self-checking suites and lint
+        shell: bash
+        run: make -C test sim lint warnings
+
+      # The same benches under Verilator with line and toggle coverage of
+      # src/; fails under the measured floors (test/Makefile, coverage).
+      - name: RTL coverage
+        shell: bash
+        run: make -C test coverage
 
       - name: Test Summary
         uses: test-summary/action@v2.4

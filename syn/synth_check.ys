@@ -8,6 +8,7 @@ read_verilog -sv src/sync/sync_capture.sv
 read_verilog -sv src/sync/sync_event_fifo.sv
 read_verilog -sv src/sync/sync_compare.sv
 read_verilog -sv src/sync/sync_unit.sv
+read_verilog -sv src/tp_drive.sv
 read_verilog -sv src/uart/tp_uart_rx.sv
 read_verilog -sv src/uart/tp_uart_tx.sv
 read_verilog -sv src/uart/tp_host_uart.sv

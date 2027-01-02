@@ -19,8 +19,15 @@ module tp_sync_soc #(
     parameter int FRACW = 24,
     parameter int FILTW = 0,
     parameter int PWW   = 16,      // trigger pulse-width counter bits
+    // Only CMP0 and CMP1 have registers, so trigger 2 is pulse-only: it
+    // builds without a deadline register, subtractor or LATE compare.
+    parameter int NARM  = 2,
+    // The sticky LATE flag (STAT bit 7) is left out here: this tile did not
+    // route with it (two 6-hour gds runs). STAT bit 7 reads 0.
+    parameter bit LATE  = 1'b0,
     parameter int DIV   = 434,     // baud = clk_hz / DIV; 115200 at 50 MHz
-    parameter int DIVW  = 9
+    parameter int DIVW  = 9,
+    parameter int TOW   = 11       // host frame timeout: 2^TOW bit times, 17.78 ms at 50 MHz
 ) (
     input  wire  logic            clk,
     input  wire  logic            rst,
@@ -49,7 +56,7 @@ module tp_sync_soc #(
     logic [31:0] t_now, status, head;
     logic [31:0] t_rdata_unused;     // no core to read it
 
-    tp_host_uart #(.DIV(DIV), .DIVW(DIVW)) u_host (
+    tp_host_uart #(.DIV(DIV), .DIVW(DIVW), .TOW(TOW)) u_host (
         .clk      (clk),
         .rst      (rst),
         .rx_pin   (uart_rx),
@@ -64,7 +71,7 @@ module tp_sync_soc #(
 
     sync_unit #(
         .NCH(NCH), .NCMP(NCMP), .DEPTH(DEPTH), .PTRW(PTRW),
-        .FRACW(FRACW), .FILTW(FILTW), .PWW(PWW)
+        .FRACW(FRACW), .FILTW(FILTW), .PWW(PWW), .NARM(NARM), .LATE(LATE)
     ) u_sync (
         .clk        (clk),
         .rst        (rst),
