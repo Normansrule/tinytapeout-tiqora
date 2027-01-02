@@ -157,6 +157,8 @@ docs:
 	cd .. && python3 docs/tools/routed_map.py --mutants
 	cd .. && python3 docs/tools/blueprint.py --check
 	cd .. && python3 docs/tools/blueprint.py --mutants
+	cd .. && python3 docs/tools/tt_floorplan.py --check
+	cd .. && python3 docs/tools/tt_floorplan.py --mutants
 	cd .. && python3 docs/tools/review.py --check
 	cd .. && python3 docs/tools/review.py --mutants
 	cd .. && python3 docs/tools/vplan.py --check

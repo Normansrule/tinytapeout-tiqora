@@ -20,7 +20,7 @@ import base64, html, json, math, os, re, sys
 SITE = "docs/site"
 LIB = SITE + "/lib"
 MEDIA = "docs/images/explorer"
-SCRIPTS = ["model", "wave", "player", "atlas", "die", "layout", "labs", "board", "schematic", "pace"]
+SCRIPTS = ["model", "wave", "player", "atlas", "die", "layout", "labs", "board", "schematic", "pace", "floorplan"]
 esc = lambda s: html.escape(str(s), quote=True)
 
 
@@ -91,6 +91,11 @@ def static_flow(ctx):
 
 def static_treemap(ctx):
     return treemap_svg(ctx, inline=True)
+
+
+def static_floorplan(ctx):
+    """The four floorplan panels docs/tools/tt_floorplan.py drew (run it first)."""
+    return open(SITE + "/data/floorplan.html").read()
 
 
 def static_motion_feature(ctx):
@@ -206,7 +211,8 @@ def static_adder(ctx):
 
 
 STATIC = {"schematic": static_schematic, "adder": static_adder, "stack": static_stack, "motion_feature": static_motion_feature, "atlas_table": static_atlas_table, "pins": static_pins, "progress": static_progress,
-          "ladder": static_ladder, "flow": static_flow, "treemap": static_treemap, "motion": static_motion}
+          "ladder": static_ladder, "flow": static_flow, "treemap": static_treemap, "motion": static_motion,
+          "floorplan": static_floorplan}
 
 
 # ------------------------------------------------------------------ diagram styling
