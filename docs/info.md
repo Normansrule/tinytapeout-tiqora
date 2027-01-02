@@ -36,7 +36,7 @@ microcontroller when the chip should run your code on its own.
 
 | | |
 |---|---|
-| ✅ **RTL simulation (main 168fc84, 2026-10-27)** | 62 checks: 58 on the serial host port, 28 of them on framing errors, unknown commands, partial frames, late bytes, queue loss, reconnection and bursts, and 4 comparing the timing unit with a reference model (`cd test && make sim`), plus 5 cocotb tests from the pins only |
+| ✅ **RTL simulation (main 349bd5e, 2027-01-02)** | 158 checks in 10 suites: the serial host port, framing errors, unknown commands, partial frames, late bytes, queue loss, reconnection and bursts, random command fuzzing, the host software, the recorded tour and the timing unit against its reference model (`cd test && make sim`), plus 12 cocotb tests from the pins only |
 | ✅ **FPGA, simulated (main 168fc84, 2026-10-27)** | the whole Digilent Basys 3 design, driven like a PC at 115,200 baud: 7 checks (`make -C fpga/basys3 sim`) |
 | ✅ **Area (main 168fc84, 2026-10-27)** | 21,322 µm², 458 flip-flops, 59% of the 1 × 2 die (`make area`) |
 | ✅ **Docs (main 168fc84, 2026-10-27)** | every link, image, `make` target and script mentioned exists (`make docs`, part of `make sim`) |

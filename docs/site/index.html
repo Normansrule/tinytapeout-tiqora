@@ -1064,7 +1064,7 @@ section.sub > h2::before { display: none; }
   <p>SystemVerilog RTL, a Python host library and command line, testbenches, a Basys 3 FPGA build and Tiny Tapeout packaging. <b>No chip and no board run.</b> At the 1x2 size <code>info.yaml</code> submits, the layout is clean: the Tiny Tapeout <code>gds</code>, pre-flight and gate-level workflows pass (GitHub run 40427835877). <a href="physical.html">Physical design</a>.</p>
  </div></div>
  <div class=qa><h3>What is proven or measured?</h3><div>
-  <p><span class="ev measured">measured</span> 62 RTL checks, 5 cocotb tests, 13 tour checks, synthesized cell area. <span class="ev measured">measured</span> at 1x2: DRC, LVS and antenna clean, pre-flight and gate-level tests pass, setup and hold met at 50 MHz at all nine corners (+1.43 ns at the slowest). <span class="ev todo">not yet</span> formal proofs, a shuttle, silicon. <a href="evidence.html">The evidence ladder</a>.</p>
+  <p><span class="ev measured">measured</span> 158 RTL checks (13 of them the recorded tour) and 12 cocotb tests (main 349bd5e, 2027-01-02), 13 formal proofs with 39 of 39 RTL mutants caught, synthesized cell area. <span class="ev measured">measured</span> at 1x2: DRC, LVS and antenna clean, pre-flight and gate-level tests pass, setup and hold met at 50 MHz at all nine corners (+5.95 ns at the slowest, GitHub run 53297155976 on main). <span class="ev todo">not yet</span> a shuttle, silicon. <a href="evidence.html">The evidence ladder</a>.</p>
  </div></div>
  <div class=qa><h3>What can I try?</h3><div>
 <pre class=cmd><span class=c># Icarus Verilog 12 and Python 3</span>

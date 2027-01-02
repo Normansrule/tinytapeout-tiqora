@@ -38,7 +38,7 @@ From `docs/progress.json` (the same source as the README's progress table). Only
 
 | Milestone | Step | State | Evidence or next step |
 |---|---|---|---|
-| FPGA simulation | RTL suites on the serial host port | ![done](images/badges/done.svg) | 62 checks and 5 cocotb tests pass; ![measured](images/badges/measured.svg) (main 168fc84, 2026-10-27, `make -C test sim`) |
+| FPGA simulation | RTL suites on the serial host port | ![done](images/badges/done.svg) | 158 checks and 12 cocotb tests pass; ![measured](images/badges/measured.svg) (main 349bd5e, 2027-01-02, `make -C test sim`) |
 | FPGA simulation | whole Basys 3 design in simulation | ![done](images/badges/done.svg) | 7 checks; ![measured](images/badges/measured.svg) (main 168fc84, 2026-10-27, `make -C fpga/basys3 sim`) |
 | Basys 3 board | bitstream from the open flow | ![done](images/badges/done.svg) | Yosys + nextpnr-xilinx + prjxray bitstream; clk50 123.89 MHz, PASS at 50 MHz; ![measured](images/badges/measured.svg) (v23, 2026-12-12, `make -C fpga/basys3 bit-open`) |
 | Basys 3 board | bitstream netlist at the board pins | ![done](images/badges/done.svg) | 7/7, the board bench on the synthesized netlist (Yosys 0.71); ![measured](images/badges/measured.svg) (v24, 2026-12-13, `make -C fpga/basys3 netlist`) |
