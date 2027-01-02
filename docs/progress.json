@@ -5,7 +5,7 @@
       "name": "FPGA simulation",
       "steps": [
         {"step": "RTL suites on the serial host port", "state": "done",
-         "evidence": {"label": "measured", "version": "main 168fc84, 2026-10-27", "command": "make -C test sim", "result": "62 checks and 5 cocotb tests pass"}},
+         "evidence": {"label": "measured", "version": "main 349bd5e, 2027-01-02", "command": "make -C test sim", "result": "158 checks and 12 cocotb tests pass"}},
         {"step": "whole Basys 3 design in simulation", "state": "done",
          "evidence": {"label": "measured", "version": "main 168fc84, 2026-10-27", "command": "make -C fpga/basys3 sim", "result": "7 checks"}}
       ]

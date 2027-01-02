@@ -106,7 +106,7 @@ Where the Tiny Tapeout tile stands on the way to silicon. Each rung needs the on
 
 | Stage | State | Evidence |
 |---|---|---|
-| RTL tested | ✅ done | 62 checks (30 host port; 28 framing, bad input, queue loss, reconnection and bursts; 4 timing-unit reference model), 5 cocotb tests from the pins, recorded tour 13/13 (`make -C test sim`; main 168fc84, 2026-10-27) |
+| RTL tested | ✅ done | 158 checks in 10 suites (the recorded tour, 13/13, included), 0 failures, and 12 cocotb tests from the pins (`make -C test sim`; main 349bd5e, 2027-01-02). At main 168fc84 (2026-10-27) it was 62 checks, the tour and 5 cocotb tests |
 | Formally checked | ✅ done | 13 proofs. 6 bounded 8 clocks from reset then 4-induction: timebase, deadline comparator (armed and free-running), event queue, capture lanes (plain and with the glitch filter). 6 by Yosys SAT temporal induction for the host port: the UART transmitter (8N1 frames exactly, and its idle timer ticking every 16 bit times after the last received byte, at the chip's divisor and a small one), the receiver against a ghost sender (every good frame delivered once with its byte, a bad stop bit dropped and its false restart rejected; two divisors), and the command protocol against a reference (one register access per complete command, exactly the documented reply bytes, and a cut command dropped after exactly 2^TOW silent bit times, against the transmitter's idle-timer contract that its own proof covers; at the chip's TOW = 11 and at TOW = 5 with a 3-clock bit). 1 for the host software: `tpctl`'s wave meter run symbolically with z3, equal to its reference for every 27-bit timestamp over all 262,143 event sequences of up to 8 events. 39 of 39 RTL mutants and 6 of 6 wave-meter mutants caught, each by a failing proof (`make -C test formal formal-mutants`; v29-frame-timeout-small, 2026-12-20, Yosys 0.33, z3 4.8.12, Python z3 4.8.12) |
 | Synthesized | ✅ done | 21,322 µm², 458 flip-flops, 59% of the 1 × 2 die (`make -C test area`, Yosys 0.33, main 168fc84, 2026-10-27, with the cells this design's flow excludes (src/synth_exclude.cells) removed) |
 | Placed and routed | ✅ done | 1 × 2: `gds` and `gl_test` pass (GitHub run 40427835877); GitHub run 40624495043: DRC 0, LVS 0, antenna 0, 82% utilisation |
@@ -124,7 +124,7 @@ Where Tiqora-Serial stands on the way to silicon. Every ✅ and 🔄 below names
 
 | Milestone | Progress | Step | State | Evidence or next step |
 |---|---|---|---|---|
-| **FPGA simulation** | `██████████` 2/2 | RTL suites on the serial host port | ✅ | 62 checks and 5 cocotb tests pass; measured (main 168fc84, 2026-10-27, `make -C test sim`) |
+| **FPGA simulation** | `██████████` 2/2 | RTL suites on the serial host port | ✅ | 158 checks and 12 cocotb tests pass; measured (main 349bd5e, 2027-01-02, `make -C test sim`) |
 |  |  | whole Basys 3 design in simulation | ✅ | 7 checks; measured (main 168fc84, 2026-10-27, `make -C fpga/basys3 sim`) |
 | **Basys 3 board** | `██████░░░░` 3/5 | bitstream from the open flow | ✅ | Yosys + nextpnr-xilinx + prjxray bitstream; clk50 123.89 MHz, PASS at 50 MHz; measured (v23, 2026-12-12, `make -C fpga/basys3 bit-open`) |
 |  |  | bitstream netlist at the board pins | ✅ | 7/7, the board bench on the synthesized netlist (Yosys 0.71); measured (v24, 2026-12-13, `make -C fpga/basys3 netlist`) |
